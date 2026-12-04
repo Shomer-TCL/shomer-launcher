@@ -1,6 +1,7 @@
 plugins { id 'com.android.application' }
 
-// Shomer Launcher 2 (modern-1): new code, framework Views only (no AndroidX), no network.
+// Shomer Launcher (modern-1): new code, framework Views only (no AndroidX), no network.
+// Package stays com.shomer.launcher2: the ROM's own launcher already uses com.shomer.launcher.
 android {
     namespace 'com.shomer.launcher2'
     compileSdk 34

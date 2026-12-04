@@ -1,4 +1,8 @@
-# Shomer Launcher 2 (com.shomer.launcher2)
+# Shomer Launcher
+
+Package id: com.shomer.launcher2. It cannot be com.shomer.launcher: the ROM (shomer-rom,
+apps/gradle/launcher) already ships its own launcher under that id and the image build installs
+it as the home screen, so the same id would clash.
 
 A home screen for the TCL Flip 2 (240x320, keypad only, Android 11), built from scratch.
 Fully D-pad driven; the key handling follows the shared thooton focus logic used by the other
