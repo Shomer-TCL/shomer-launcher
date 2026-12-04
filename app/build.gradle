@@ -1,0 +1,60 @@
+plugins { id 'com.android.application' }
+
+// Shomer Launcher 2 (modern-1): new code, framework Views only (no AndroidX), no network.
+android {
+    namespace 'com.shomer.launcher2'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.shomer.launcher2'
+        minSdk 30
+        targetSdk 30
+        versionCode 1
+        versionName '0.1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    lint { abortOnError false; disable 'ExpiredTargetSdkVersion' }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            returnDefaultValues = true
+            all {
+                maxHeapSize = '768m'
+                jvmArgs '-XX:MaxMetaspaceSize=384m'
+                systemProperty 'robolectric.graphicsMode', 'NATIVE'
+                systemProperty 'shots.dir', "${rootDir}/shots"
+                testLogging { events 'failed'; exceptionFormat 'full' }
+            }
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.13'
+}
+
+// This machine refuses loopback TCP, so Gradle cannot fork test workers.
+// writeTestCp compiles everything the unit tests need and writes their classpath
+// and system properties, so run-tests.sh can run JUnit in a plain java process.
+afterEvaluate {
+    tasks.register('writeTestCp') {
+        def t = tasks.named('testDebugUnitTest').get()
+        dependsOn t.classpath
+        doLast {
+            def out = layout.buildDirectory.file('test-cp.txt').get().asFile
+            out.text = t.classpath.asPath
+            def props = layout.buildDirectory.file('test-props.txt').get().asFile
+            props.text = t.systemProperties.collect { k, v -> "-D${k}=${v}" }.join('\n')
+        }
+    }
+}
