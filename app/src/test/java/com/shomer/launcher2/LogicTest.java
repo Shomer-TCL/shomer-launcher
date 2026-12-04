@@ -73,4 +73,29 @@ public class LogicTest {
         r.sync(keys, new HashMap<>());
         assertEquals("com.shomer.messages/.M", r.dockShown(keys).get(1));
     }
+
+    static App app(String label) {
+        return new App(new android.content.ComponentName("p." + label, "p." + label + ".M"), label, 'x', 0);
+    }
+
+    @Test
+    public void t9_matchesNameAndWordStarts_bestFirst() {
+        assertEquals('2', T9.digit('C'));
+        assertEquals('9', T9.digit('z'));
+        assertEquals('2', T9.digit('\u00e1')); // accents count as their letter
+        assertEquals(0, T9.digit(' '));
+        int[] m = T9.match("Calculator", "22");
+        assertEquals(0, m[0]);
+        assertEquals(2, m[1]);
+        m = T9.match("Android Settings", "738");
+        assertEquals(8, m[0]);
+        assertEquals(null, T9.match("Clock", "22"));
+        assertEquals(null, T9.match("Ab Cd", "2223")); // never across words
+        List<App> apps = new ArrayList<>();
+        for (String n : new String[]{"Camera", "Phone", "Calendar", "My Calc", "Calculator", "Clock"}) apps.add(app(n));
+        List<String> got = new ArrayList<>();
+        for (App x : T9.filter(apps, "22")) got.add(x.label);
+        assertEquals(Arrays.asList("Calculator", "Calendar", "Camera", "My Calc"), got);
+        assertEquals(6, T9.filter(apps, "").size());
+    }
 }

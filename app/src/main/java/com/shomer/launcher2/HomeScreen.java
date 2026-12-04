@@ -33,6 +33,8 @@ final class HomeScreen extends Screen implements Model.Listener {
     final List<App> dockApps = new ArrayList<>();
     /** The clock source; tests set it. */
     static long fixedNow = 0;
+    /** Clock row spacing in mock px, tuned against mockup 1. */
+    static final float CLOCK_TOP = -1, DATE_TOP = 0, LIFT = 1;
 
     static long now() { return fixedNow != 0 ? fixedNow : System.currentTimeMillis(); }
 
@@ -47,32 +49,41 @@ final class HomeScreen extends Screen implements Model.Listener {
 
         LinearLayout clock = new LinearLayout(c);
         clock.setOrientation(LinearLayout.HORIZONTAL);
-        clock.setGravity(Gravity.BOTTOM);
-        clock.setPadding(Look.px(14), Look.px(6), Look.px(14), 0);
+        clock.setBaselineAligned(true);
+        clock.setPadding(Look.px(14), 0, Look.px(14), 0);
         time = Look.text(c, "", 60, 250, Look.TX);
         time.setLetterSpacing(-2f / 60f);
+        time.setIncludeFontPadding(false);
         clock.addView(time);
         ampm = Look.text(c, "", 13, 500, Look.DIM);
+        ampm.setIncludeFontPadding(false);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
         ap.leftMargin = Look.px(6);
-        ap.bottomMargin = Look.px(6);
         clock.addView(ampm, ap);
-        clock.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        // The alarm shares the AM baseline, at the right edge (mockup 1).
         LinearLayout al = new LinearLayout(c);
         al.setGravity(Gravity.CENTER_VERTICAL);
+        al.setBaselineAligned(true);
         al.addView(Look.icon(c, Icon.ALARM, 13, Look.DIM));
         alarm = Look.text(c, "", 11, 400, Look.DIM);
+        alarm.setIncludeFontPadding(false);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
         alp.leftMargin = Look.px(2);
         al.addView(alarm, alp);
+        al.setBaselineAlignedChildIndex(1);
         LinearLayout.LayoutParams alr = new LinearLayout.LayoutParams(-2, -2);
-        alr.bottomMargin = Look.px(7);
+        clock.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         clock.addView(al, alr);
         alarmRow = al;
-        col.addView(clock);
+        ampm.setTranslationY(-Look.px(LIFT));
+        al.setTranslationY(-Look.px(LIFT));
+        // Android's text box carries more space above the digits than the mockup's line-height .95.
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = Look.px(CLOCK_TOP);
+        col.addView(clock, clp);
 
         date = Look.text(c, "", 13.5f, 500, Look.TX);
-        date.setPadding(Look.px(14), Look.px(6), Look.px(14), 0);
+        date.setPadding(Look.px(14), Look.px(DATE_TOP), Look.px(14), 0);
         col.addView(date);
 
         LinearLayout hd = new LinearLayout(c);

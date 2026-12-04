@@ -91,6 +91,12 @@ final class Fixture {
         NotifListener.fake = n;
     }
 
+    /** Mockup 2's scene: the home scene plus four unread mails (Email shows a badge of 4). */
+    static void appsScene() {
+        mockupScene();
+        for (int i = 0; i < 4; i++) NotifListener.fake.add(notif("com.shomer.email", 20 + i, "Mail " + i, "", 5 + i));
+    }
+
     static StatusBarNotification notif(String pkg, int id, String title, String text, int minutesAgo) {
         Context ctx = org.robolectric.RuntimeEnvironment.getApplication();
         Notification no = new Notification.Builder(ctx, "c").setContentTitle(title).setContentText(text)
