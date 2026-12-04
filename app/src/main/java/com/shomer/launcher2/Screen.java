@@ -67,6 +67,10 @@ abstract class Screen {
 
     void forget() { lastFocus = null; }
 
+    View lastFocus() { return lastFocus; }
+
+    void setLastFocus(View v) { lastFocus = v; }
+
     boolean within(View v) {
         for (Object p = v; p instanceof View; p = ((View) p).getParent()) if (p == view) return true;
         return false;

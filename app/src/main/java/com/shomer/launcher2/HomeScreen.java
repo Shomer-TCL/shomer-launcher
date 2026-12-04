@@ -22,7 +22,7 @@ import java.util.TimeZone;
  * Home (mockup launcher-1-home): clock, date, Hebrew date, the next-zman card and the dock.
  * Keys: Left/Right walk the dock (Left past the first item opens Alerts, Right past the last opens Apps),
  * Up goes to the card, Down back to the dock; soft keys Alerts / Open / Apps, hold right = Home settings;
- * digits start a T9 search; Call opens the phone.
+ * digits, * and # open the phone's dial pad with that key typed; Call opens the phone.
  */
 final class HomeScreen extends Screen implements Model.Listener {
     static final String CARD_KEY = "homeCard"; // 0 zmanim, 1 off
@@ -51,7 +51,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         clock.setOrientation(LinearLayout.HORIZONTAL);
         clock.setBaselineAligned(true);
         clock.setPadding(Look.px(14), 0, Look.px(14), 0);
-        time = Look.text(c, "", 60, 250, Look.TX);
+        time = Look.text(c, "", 60, app.prefs.getBool(SettingsScreen.CLOCK_BOLD, false) ? 600 : 250, Look.TX);
         time.setLetterSpacing(-2f / 60f);
         time.setIncludeFontPadding(false);
         clock.addView(time);
@@ -182,6 +182,12 @@ final class HomeScreen extends Screen implements Model.Listener {
                 n.setTextColor(f ? Look.TX : Look.DIM);
                 n.setTypeface(Look.face(f ? 600 : 400));
             });
+            if (i == moving) {
+                it.setSelected(true);
+                it.setScaleX(1.06f);
+                it.setScaleY(1.06f);
+                it.setTranslationY(-Look.px(3));
+            }
             final int idx = i;
             it.setOnClickListener(v -> openDock(idx));
             dock.addView(it, new LinearLayout.LayoutParams(Look.px(53), -2));
@@ -215,6 +221,8 @@ final class HomeScreen extends Screen implements Model.Listener {
 
     @Override
     void shown() {
+        if (moving >= 0) endMove(false); // End or Home pressed mid-move: put it back
+        time.setTypeface(Look.face(app.prefs.getBool(SettingsScreen.CLOCK_BOLD, false) ? 600 : 250));
         view.removeCallbacks(ticker);
         tickAndPlan();
     }
@@ -292,15 +300,62 @@ final class HomeScreen extends Screen implements Model.Listener {
 
     @Override
     String[] keys() {
+        if (moving >= 0) return new String[]{"Cancel", "Place", ""};
         return new String[]{"Alerts", "Open", "Apps"};
     }
 
     private int lastDock = 1;
 
+    /** The dock place being moved (hold OK, Move), or -1. Left/Right carry it; OK places; Back cancels. */
+    int moving = -1;
+    private java.util.List<String> dockBefore;
+
+    void startMove(int i) {
+        if (i < 0 || i >= dockApps.size()) return;
+        dockBefore = new java.util.ArrayList<>(app.model.arrange.dock);
+        moving = i;
+        fillDock();
+        Screen.focus(dockItems.get(i));
+        app.refreshKeys();
+    }
+
+    private void stepMove(int delta) {
+        int j = moving + delta;
+        if (j < 0 || j >= dockApps.size()) return;
+        java.util.List<String> d = app.model.arrange.dock;
+        int ia = d.indexOf(dockApps.get(moving).key), ib = d.indexOf(dockApps.get(j).key);
+        if (ia < 0 || ib < 0) return;
+        String x = d.get(ia);
+        d.set(ia, d.get(ib));
+        d.set(ib, x);
+        moving = j;
+        fillDock();
+        Screen.focus(dockItems.get(j));
+    }
+
+    void endMove(boolean place) {
+        if (moving < 0) return;
+        int at = moving;
+        moving = -1;
+        if (!place && dockBefore != null) {
+            app.model.arrange.dock.clear();
+            app.model.arrange.dock.addAll(dockBefore);
+        }
+        dockBefore = null;
+        app.model.save(); // tells Home (and Apps) to redraw
+        if (!dockItems.isEmpty()) Screen.focus(dockItems.get(Math.min(at, dockItems.size() - 1)));
+        app.refreshKeys();
+    }
+
     @Override
     boolean move(int code, KeyEvent e) {
         View f = view.findFocus();
         int i = dockItems.indexOf(f);
+        if (moving >= 0) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT) stepMove(-1);
+            else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) stepMove(1);
+            return true;
+        }
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 if (i > 0) Screen.focus(dockItems.get(i - 1));
@@ -324,32 +379,65 @@ final class HomeScreen extends Screen implements Model.Listener {
 
     @Override
     void ok() {
+        if (moving >= 0) { endMove(true); return; }
         View f = view.findFocus();
         int i = dockItems.indexOf(f);
         if (i >= 0) openDock(i);
         else if (f == card) Launch.pkg(app, AppRules.CALENDAR);
     }
 
+    /** Hold OK on a dock app: its options (move, rename, remove from home). */
     @Override
-    void softLeft() { alerts(); }
+    boolean okHold() {
+        if (moving >= 0) return true;
+        int i = dockItems.indexOf(view.findFocus());
+        if (i < 0) return true;
+        App a = dockApps.get(i);
+        app.open(new OptionsSheet(a, i, dockApps.size() > 1 ? () -> startMove(i) : null, true));
+        return true;
+    }
 
     @Override
-    void softRight() { apps(); }
+    void softLeft() {
+        if (moving >= 0) endMove(false);
+        else alerts();
+    }
+
+    @Override
+    void softRight() {
+        if (moving < 0) apps();
+    }
 
     @Override
     boolean softRightHold() {
-        settings();
+        if (moving < 0) settings();
         return true;
     }
 
     @Override
     boolean digit(int d) {
-        search(d);
+        if (moving >= 0) return true;
+        Launch.dialer(app, String.valueOf(d));
+        return true;
+    }
+
+    @Override
+    boolean star() {
+        if (moving >= 0) return true;
+        Launch.dialer(app, "*");
+        return true;
+    }
+
+    @Override
+    boolean pound() {
+        if (moving >= 0) return true;
+        Launch.dialer(app, "#");
         return true;
     }
 
     @Override
     boolean back() {
+        if (moving >= 0) endMove(false);
         return true; // Home stays; Back does nothing here.
     }
 
@@ -357,7 +445,6 @@ final class HomeScreen extends Screen implements Model.Listener {
     void alerts() { Nav.alerts(app); }
     void apps() { Nav.apps(app); }
     void settings() { Nav.settings(app); }
-    void search(int d) { Nav.search(app, d); }
 
     @Override
     void closed() {

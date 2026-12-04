@@ -19,7 +19,9 @@ import android.widget.TextView;
 final class Look {
     private Look() {}
 
-    static final int BG = 0xFF0B0E13, CARD = 0xFF161B22, CARD2 = 0xFF1C222B, LINE = 0xFF232A35;
+    /** Window background: Dark (default) or Black, from Settings › Theme. */
+    static int BG = 0xFF0B0E13;
+    static final int CARD = 0xFF161B22, CARD2 = 0xFF1C222B, LINE = 0xFF232A35;
     static final int TX = 0xFFF2F4F7, DIM = 0xFF9AA4B2, ACC = 0xFF3D8BFF, FOCUS_FILL = 0xFF1E2A3C;
     static final int SOFT_BAR = 0xFF10141A, LABEL = 0xFFC9D1DC, KEYNUM = 0xFF5D6878, KEYNUM_F = 0xFF8DB8FF;
     static final int HINT = 0xFF6B7688, MATCH = 0xFF7FB0FF, PALE = 0xFFBFD4FF, BADGE = 0xFFE5484D, DOT = 0xFF3A4350;

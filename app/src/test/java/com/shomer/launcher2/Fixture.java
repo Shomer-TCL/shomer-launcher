@@ -61,6 +61,8 @@ final class Fixture {
         r.activityInfo = ai;
         r.nonLocalizedLabel = label;
         shadowOf(pm).addResolveInfoForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), r);
+        // so getLaunchIntentForPackage(pkg) finds it too
+        shadowOf(pm).addResolveInfoForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg), r);
     }
 
     static void installAll() {

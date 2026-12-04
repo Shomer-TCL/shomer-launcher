@@ -46,6 +46,16 @@ final class Model {
     }
 
     void listen(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
+
+    /** Screens that show notifications (Alerts); told on the main thread whenever the list changes. */
+    private final List<Runnable> alertWatchers = new ArrayList<>();
+    void watchAlerts(Runnable r) { if (!alertWatchers.contains(r)) alertWatchers.add(r); }
+    void unwatchAlerts(Runnable r) { alertWatchers.remove(r); }
+
+    private void alertsChanged() {
+        badges();
+        for (Runnable r : new ArrayList<>(alertWatchers)) r.run();
+    }
     void unlisten(Listener l) { listeners.remove(l); }
 
     private final BroadcastReceiver packages = new BroadcastReceiver() {
@@ -81,7 +91,8 @@ final class Model {
         c.registerReceiver(packages, f);
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.registerCallback(launcherCb, main); } catch (RuntimeException ignored) {}
-        NotifListener.onChange = () -> main.post(this::badges);
+        NotifListener.onChange = () -> main.post(this::alertsChanged);
+        NotifListener.rebind(c);
     }
 
     void stop() {

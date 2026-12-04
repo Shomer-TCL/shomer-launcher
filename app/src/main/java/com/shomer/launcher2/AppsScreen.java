@@ -21,7 +21,9 @@ import java.util.List;
  * 2×3 grid, or a list with a keypad (T9) filter. D-pad: in a grid all four directions walk the tiles and
  * flow onto the next/previous page at the row's edge (GridNav); in the list Up/Down walk the rows across
  * pages and Left/Right turn the page. Every app is reachable; the focus is always on an app (or, when a
- * filter matches nothing, on the filter bar).
+ * filter matches nothing, on the filter bar). In a grid, keys 2-9 start the keypad search: the list opens
+ * with that letter typed, and Back past the last letter goes back to the grid. Hold OK opens the app's options.
+ * No hint lines (owner, Dec 4): only the soft-key labels say what keys do.
  */
 final class AppsScreen extends Screen implements Model.Listener {
 
@@ -37,12 +39,21 @@ final class AppsScreen extends Screen implements Model.Listener {
     int page;
     /** The keypad digits typed in list mode. */
     String filter = "";
+    /** The grid mode a keypad search was started from, or -1 (the list is the person's own choice). */
+    int from = -1;
+    private String fromKey;
 
     /** The stops on the current page, in order; tests read them. */
     final List<View> items = new ArrayList<>();
-    TextView title, meta, hint, filterText;
+    TextView title, meta, filterText;
     LinearLayout dots, body;
-    View filterBar, cursor, filterHint;
+    View filterBar, cursor;
+
+    /** Move mode (mockup 7): the slot the app came from, or -1; `base` is the order before the move. */
+    int moveFrom = -1;
+    private List<App> base;
+
+    boolean moving() { return moveFrom >= 0; }
 
     AppsScreen() {}
 
@@ -96,9 +107,6 @@ final class AppsScreen extends Screen implements Model.Listener {
         cp.leftMargin = Look.px(3);
         fb.addView(cursor, cp);
         fb.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
-        TextView fh = Look.text(c, "Back deletes", 10.5f, 400, Look.DIM);
-        fb.addView(fh);
-        filterHint = fh;
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, Look.px(30));
         fp.setMargins(Look.px(8), 0, Look.px(8), Look.px(6));
         col.addView(fb, fp);
@@ -109,14 +117,6 @@ final class AppsScreen extends Screen implements Model.Listener {
         body.setClipChildren(false);
         body.setClipToPadding(false);
         col.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        hint = Look.text(c, "", 10.5f, 400, Look.HINT);
-        hint.setSingleLine(false);
-        hint.setGravity(Gravity.CENTER);
-        hint.setLineSpacing(Look.px(2), 1f);
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        hp.bottomMargin = Look.px(5);
-        root.addView(hint, hp);
 
         app.model.listen(this);
         load(null);
@@ -140,21 +140,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         boolean list = mode == LIST;
         filterBar.setVisibility(list ? View.VISIBLE : View.GONE);
         filterText.setText(filter);
-        filterHint.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
-        if (filter.isEmpty()) {
-            filterText.setText("Type 2–9 to find");
-            filterText.setTextColor(Look.HINT);
-            filterText.setTypeface(Look.face(400));
-            filterText.setLetterSpacing(0);
-            filterText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(12) * Look.text);
-        } else {
-            filterText.setTextColor(Look.TX);
-            filterText.setTypeface(Look.face(600));
-            filterText.setLetterSpacing(2f / 14f);
-            filterText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(14) * Look.text);
-        }
-        ((LinearLayout) filterBar).removeView(cursor);
-        ((LinearLayout) filterBar).addView(cursor, filter.isEmpty() ? 1 : 2);
+        filterText.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
         boolean none = list && shown.isEmpty();
         filterBar.setFocusable(none);
         filterBar.setFocusableInTouchMode(none);
@@ -172,7 +158,7 @@ final class AppsScreen extends Screen implements Model.Listener {
                 line.setClipChildren(false);
                 for (int k = 0; k < cols; k++) {
                     int s = r * cols + k;
-                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, Look.px(mode == BIG ? 74 : 74), 1);
+                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, Look.px(moving() ? 68 : 74), 1);
                     if (k > 0) tp.leftMargin = Look.px(4);
                     if (s < n) line.addView(tile(shown.get(from + s), s), tp);
                     else line.addView(new View(app), tp);
@@ -202,16 +188,7 @@ final class AppsScreen extends Screen implements Model.Listener {
             }
         }
         dots.setVisibility(dots.getChildCount() > 0 ? View.VISIBLE : View.GONE);
-        // The hint shows only where it doesn't cover an app.
-        if (list) {
-            hint.setText(filter.isEmpty() ? "Keys 2–9 find an app (2 = ABC)\nLeft/Right turn the page"
-                    : "Keys 2–9 type letters (2 = ABC)\nhold Back clears · Clear shows every app");
-            hint.setVisibility(n < LIST_ROWS ? View.VISIBLE : View.GONE);
-        } else {
-            hint.setText(mode == BIG ? "1–6 open · hold OK for options" : "1–9 open · hold OK for options");
-            int rowsUsed = (n + cols() - 1) / cols();
-            hint.setVisibility(mode == BIG && rowsUsed >= 3 ? View.GONE : View.VISIBLE);
-        }
+        title.setText(moving() ? "Move " + shown.get(index).label : "Apps");
         if (view != null) focusIndex();
         if (app != null) app.refreshKeys();
     }
@@ -241,19 +218,33 @@ final class AppsScreen extends Screen implements Model.Listener {
         np.topMargin = Look.px(5);
         in.addView(name, np);
         t.addView(in, new FrameLayout.LayoutParams(-1, -1));
-        TextView num = Look.text(c, String.valueOf(slot + 1), 9, 600, Look.KEYNUM);
-        FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        kp.topMargin = Look.px(4);
-        kp.leftMargin = Look.px(7);
-        t.addView(num, kp);
         t.setOnFocusChangeListener((v, f) -> {
             name.setTextColor(f ? Look.TX : Look.LABEL);
             name.setTypeface(Look.face(f ? 600 : 400));
-            num.setTextColor(f ? Look.KEYNUM_F : Look.KEYNUM);
             icon.setScaleX(f ? 1.08f : 1f);
             icon.setScaleY(f ? 1.08f : 1f);
         });
         final int at = page * perPage() + slot;
+        if (moving() && at == index) {
+            t.setSelected(true);
+            t.setScaleX(1.06f);
+            t.setScaleY(1.06f);
+            t.setTranslationY(-Look.px(3));
+            char[] g = {Icon.KEYBOARD_ARROW_UP, Icon.KEYBOARD_ARROW_DOWN, Icon.KEYBOARD_ARROW_LEFT, Icon.KEYBOARD_ARROW_RIGHT};
+            int[] grav = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+                    Gravity.START | Gravity.TOP, Gravity.END | Gravity.TOP};
+            for (int k = 0; k < 4; k++) {
+                TextView ar = Look.icon(c, g[k], 14, Look.KEYNUM_F);
+                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(-2, -2, grav[k]);
+                if (k == 0) ap.topMargin = -Look.px(1);
+                if (k == 1) ap.bottomMargin = -Look.px(2);
+                if (k >= 2) { ap.topMargin = Look.px(26); ap.leftMargin = Look.px(1); ap.rightMargin = Look.px(1); }
+                t.addView(ar, ap);
+            }
+        } else if (moving() && at == moveFrom) {
+            icon.setAlpha(0.45f);
+            name.setAlpha(0.5f);
+        }
         t.setOnClickListener(v -> open(at));
         t.setContentDescription(a.label);
         items.add(t);
@@ -307,6 +298,7 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     String[] keys() {
         int pages = GridNav.pages(shown.size(), perPage());
+        if (moving()) return new String[]{"Prev", "Place", "Next"};
         String open = shown.isEmpty() ? "" : "Open";
         if (mode == LIST) return new String[]{"Home", open, filter.isEmpty() ? "" : "Clear"};
         return new String[]{page == 0 ? "Home" : "Prev", open, pages > 1 ? "Next" : ""};
@@ -330,7 +322,51 @@ final class AppsScreen extends Screen implements Model.Listener {
         if (pages <= 1 || index < 0) return;
         int p = ((page + delta) % pages + pages) % pages;
         int slot = index - page * perPage();
-        go(p * perPage() + Math.min(slot, GridNav.onPage(shown.size(), perPage(), p) - 1));
+        int to = p * perPage() + Math.min(slot, GridNav.onPage(shown.size(), perPage(), p) - 1);
+        if (moving()) moveTo(to); else go(to);
+    }
+
+    /** Starts moving the focused app (grids only). */
+    void startMove() {
+        if (mode == LIST || index < 0) return;
+        base = new ArrayList<>(shown);
+        moveFrom = index;
+        render();
+    }
+
+    /** The preview: the moved app in slot `to`, the app that was there in the slot it came from. */
+    void moveTo(int to) {
+        if (to < 0 || to >= base.size()) return;
+        shown.clear();
+        shown.addAll(base);
+        App a = shown.get(moveFrom);
+        shown.set(moveFrom, shown.get(to));
+        shown.set(to, a);
+        index = to;
+        page = to / perPage();
+        render();
+    }
+
+    void place() {
+        List<String> keys = new ArrayList<>();
+        for (App a : base) keys.add(a.key);
+        int from = moveFrom, to = index;
+        moveFrom = -1;
+        base = null;
+        app.model.arrange.swap(keys, from, to);
+        app.model.save(); // redraws through changed(), focus staying on the moved app
+        if (from == to) render();
+    }
+
+    void cancelMove() {
+        if (!moving()) return;
+        shown.clear();
+        shown.addAll(base);
+        index = moveFrom;
+        page = index / perPage();
+        moveFrom = -1;
+        base = null;
+        render();
     }
 
     @Override
@@ -353,7 +389,8 @@ final class AppsScreen extends Screen implements Model.Listener {
             case KeyEvent.KEYCODE_DPAD_RIGHT: dir = GridNav.RIGHT; break;
             default: return false;
         }
-        go(GridNav.move(index, shown.size(), cols(), perPage(), dir));
+        int to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
+        if (moving()) moveTo(to); else go(to);
         return true;
     }
 
@@ -362,24 +399,46 @@ final class AppsScreen extends Screen implements Model.Listener {
     }
 
     @Override
-    void ok() { open(index); }
+    void ok() {
+        if (moving()) place();
+        else open(index);
+    }
+
+    /** Hold OK: the focused app's options (move, rename, pin, hide). */
+    @Override
+    boolean okHold() {
+        if (moving()) return true;
+        App a = focusedApp();
+        if (a != null) app.open(new OptionsSheet(a, mode == LIST ? -1 : index % perPage(), mode == LIST ? -1 : page,
+                mode == LIST ? null : this::startMove));
+        return true;
+    }
+
+    App focusedApp() { return index >= 0 && index < shown.size() ? shown.get(index) : null; }
 
     @Override
     void softLeft() {
-        if (mode != LIST && page > 0) turn(-1);
+        if (moving()) turn(-1);
+        else if (mode != LIST && page > 0) turn(-1);
         else app.home();
     }
 
     @Override
     void softRight() {
-        if (mode == LIST) clear();
+        if (moving()) turn(1);
+        else if (mode == LIST) clear();
         else turn(1);
     }
 
     @Override
     boolean back() {
+        if (moving()) {
+            cancelMove();
+            return true;
+        }
         if (mode == LIST && !filter.isEmpty()) {
-            setFilter(filter.substring(0, filter.length() - 1));
+            if (filter.length() == 1 && from >= 0) backToGrid();
+            else setFilter(filter.substring(0, filter.length() - 1));
             return true;
         }
         app.home();
@@ -388,15 +447,33 @@ final class AppsScreen extends Screen implements Model.Listener {
 
     @Override
     boolean backHold() {
+        if (moving()) {
+            cancelMove();
+            return true;
+        }
         if (mode == LIST && !filter.isEmpty()) {
-            clear();
+            if (from >= 0) backToGrid();
+            else clear();
             return true;
         }
         app.home();
         return true;
     }
 
-    void clear() { if (!filter.isEmpty()) setFilter(""); }
+    void clear() {
+        if (from >= 0) backToGrid();
+        else if (!filter.isEmpty()) setFilter("");
+    }
+
+    /** Ends a search started from a grid: back to that grid, on the app that had the focus. */
+    private void backToGrid() {
+        mode = from;
+        from = -1;
+        filter = "";
+        String k = fromKey;
+        fromKey = null;
+        load(k);
+    }
 
     private void setFilter(String f) {
         filter = f;
@@ -406,22 +483,31 @@ final class AppsScreen extends Screen implements Model.Listener {
 
     @Override
     boolean digit(int d) {
-        if (mode == LIST) {
-            if (d >= 2) setFilter(filter + d);
+        if (moving()) return true;
+        if (d < 2) return true; // 0 and 1 carry no letters
+        if (mode != LIST) {
+            // A grid turns into the list for the search; the person's saved layout stays as it is.
+            App a = focusedApp();
+            fromKey = a == null ? null : a.key;
+            from = mode;
+            mode = LIST;
+            filter = String.valueOf(d);
+            index = 0;
+            load(null);
             return true;
         }
-        if (d >= 1 && d <= GridNav.onPage(shown.size(), perPage(), page)) {
-            go(page * perPage() + d - 1);
-            open(index);
-        }
+        setFilter(filter + d);
         return true;
     }
 
     /** # switches between the grid and the list, and remembers it. */
     @Override
     boolean pound() {
+        if (moving()) return true;
         String keep = index >= 0 && index < shown.size() ? shown.get(index).key : null;
-        mode = mode == LIST ? GRID : LIST;
+        mode = mode == LIST ? (from >= 0 ? from : GRID) : LIST;
+        from = -1;
+        fromKey = null;
         filter = "";
         app.prefs.putInt(VIEW_KEY, mode);
         load(keep);
@@ -430,6 +516,9 @@ final class AppsScreen extends Screen implements Model.Listener {
 
     @Override
     public void changed() {
+        if (moving()) { // the apps changed under a move: drop the move, keep the focus on that app
+            cancelMove();
+        }
         String keep = index >= 0 && index < shown.size() ? shown.get(index).key : null;
         load(keep);
     }

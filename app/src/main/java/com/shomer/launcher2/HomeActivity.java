@@ -35,7 +35,7 @@ public class HomeActivity extends Activity {
     private LinearLayout frame;
     private View statusSpace;
     private TextView skLeft, skCenter, skRight;
-    private View skBar;
+    View skBar;
     /** Times focus was found lost and put back (must stay 0; the tests check it). */
     int focusRescues;
     Model model;
@@ -50,6 +50,7 @@ public class HomeActivity extends Activity {
         Look.init(this);
         prefs = new Prefs(this);
         Look.text = prefs.textSize();
+        Look.BG = prefs.getInt(SettingsScreen.THEME, 0) == 1 ? 0xFF000000 : 0xFF0B0E13;
         model = new Model(this, prefs);
 
         Window w = getWindow();
@@ -73,8 +74,33 @@ public class HomeActivity extends Activity {
         setContentView(frame);
         frame.getViewTreeObserver().addOnGlobalFocusChangeListener((a, b) -> refreshKeys());
 
+        softKeysShown(!prefs.getBool(SettingsScreen.SOFT_KEYS, false));
         open(new HomeScreen());
+        if (reopenSettings >= 0) {
+            SettingsScreen st = new SettingsScreen();
+            st.page = reopenSettings;
+            st.index = reopenIndex;
+            reopenSettings = -1;
+            open(st);
+        }
         model.start();
+    }
+
+    /** Settings page/row to open again after a restyle (theme, text size, reset). */
+    static int reopenSettings = -1, reopenIndex;
+
+    /** Builds the whole window again with the new look, landing back on Settings. */
+    void restyle() {
+        Screen t = top();
+        if (t instanceof SettingsScreen) {
+            reopenSettings = ((SettingsScreen) t).page;
+            reopenIndex = ((SettingsScreen) t).index;
+        }
+        recreate();
+    }
+
+    void softKeysShown(boolean on) {
+        skBar.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -167,6 +193,8 @@ public class HomeActivity extends Activity {
         Screen b = base();
         frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
         s.shown();
+        // shown() may rebuild the rows: a remembered row that is gone gives way to what the screen keeps now
+        if (focus != null && !focus.isAttachedToWindow()) focus = s.restore();
         View target = focus != null ? focus : s.first();
         Screen.focus(target);
         refreshKeys();

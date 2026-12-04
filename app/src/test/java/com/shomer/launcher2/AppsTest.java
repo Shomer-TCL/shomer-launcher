@@ -145,22 +145,32 @@ public class AppsTest {
     }
 
     @Test
-    public void grid_digitOpensThatTile_okOpensFocused() {
+    public void grid_digitStartsTheSearchInTheList_backReturnsToTheGrid() {
         AppsScreen s = open(AppsScreen.GRID);
-        Fixture.key(a, KeyEvent.KEYCODE_3);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN); // Calculator
+        String was = s.shown.get(s.index).key;
+        Fixture.key(a, KeyEvent.KEYCODE_2);
+        assertEquals(null, shadowOf(a).getNextStartedActivity()); // no tile numbers: nothing opens
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertEquals("2", s.filter);
+        assertEquals(AppsScreen.GRID, a.prefs.getInt(AppsScreen.VIEW_KEY, -1)); // saved layout untouched
+        for (App x : s.shown) assertNotNull(x.label, T9.match(x.label, "2"));
+        assertFocusOnIndex(s);
+        Fixture.key(a, KeyEvent.KEYCODE_2);
+        assertEquals("22", s.filter);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
         Intent i = shadowOf(a).getNextStartedActivity();
         assertNotNull(i);
-        assertEquals(AppRules.CALENDAR, i.getComponent().getPackageName());
-        assertEquals(2, s.index);
-        Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        i = shadowOf(a).getNextStartedActivity();
-        assertEquals("com.shomer.gallery", i.getComponent().getPackageName());
-        // On page 2 (three apps) only 1-3 open anything.
-        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
-        Fixture.key(a, KeyEvent.KEYCODE_7);
-        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        Fixture.key(a, KeyEvent.KEYCODE_BACK);
+        Fixture.key(a, KeyEvent.KEYCODE_BACK); // last digit gone: back to the grid, on the same app
+        assertEquals(AppsScreen.GRID, s.mode);
+        assertEquals(was, s.shown.get(s.index).key);
         assertFocusOnIndex(s);
+        // 0 and 1 carry no letters: nothing happens.
+        Fixture.key(a, KeyEvent.KEYCODE_1);
+        Fixture.key(a, KeyEvent.KEYCODE_0);
+        assertEquals(AppsScreen.GRID, s.mode);
+        assertEquals(0, a.focusRescues);
     }
 
     @Test
@@ -192,7 +202,6 @@ public class AppsTest {
         for (App x : s.shown) names.add(x.label);
         assertEquals(List.of("Calculator", "Calendar", "Camera"), names);
         assertEquals("List · 3 match", s.meta.getText().toString());
-        assertEquals(View.VISIBLE, s.hint.getVisibility());
         assertFocusOnIndex(s);
         assertArrayEquals(new String[]{"Home", "Open", "Clear"}, a.softKeyLabels());
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
