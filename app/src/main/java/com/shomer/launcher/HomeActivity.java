@@ -1,0 +1,370 @@
+package com.shomer.launcher;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Bundle;
+import android.util.SparseBooleanArray;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The launcher: one activity, a stack of {@link Screen}s, and every key decided here.
+ *
+ * D-pad model (from thooton's shared apps, Shomer-TCL/print MainActivity + common/ui BaseActivity):
+ * one central dispatchKeyEvent; Back, soft keys, OK and digits act on release (never on a press that a hold
+ * took, never on a cancelled key, never on a release whose press went elsewhere); D-pad acts on press and
+ * repeats; overlays block focus to the screen below (FOCUS_BLOCK_DESCENDANTS); each screen remembers and
+ * restores its focus. Added here: a hold (long press) is decided once for every hold key, and a focus
+ * safety net: if a key ever leaves nothing focused, focus goes back where the screen keeps it and the
+ * rescue is counted, so the tests fail on any focus loss.
+ */
+public class HomeActivity extends Activity {
+
+    final List<Screen> stack = new ArrayList<>();
+    FrameLayout content;
+    private LinearLayout frame;
+    private View statusSpace;
+    private TextView skLeft, skCenter, skRight;
+    View skBar;
+    /** Times focus was found lost and put back (must stay 0; the tests check it). */
+    int focusRescues;
+    Model model;
+    Prefs prefs;
+
+    private final SparseBooleanArray downSeen = new SparseBooleanArray();
+    private final SparseBooleanArray holdDone = new SparseBooleanArray();
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        Look.init(this);
+        prefs = new Prefs(this);
+        Look.text = prefs.textSize();
+        Look.BG = prefs.getInt(SettingsScreen.THEME, 0) == 1 ? 0xFF000000 : 0xFF0B0E13;
+        model = new Model(this, prefs);
+
+        Window w = getWindow();
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        w.setBackgroundDrawable(new ColorDrawable(Look.BG));
+
+        frame = new LinearLayout(this);
+        frame.setOrientation(LinearLayout.VERTICAL);
+        statusSpace = new View(this);
+        frame.addView(statusSpace, new LinearLayout.LayoutParams(-1, Look.px(20)));
+        content = new FrameLayout(this);
+        frame.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        frame.addView(skBar = softBar(), new LinearLayout.LayoutParams(-1, Look.px(30)));
+        frame.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = insets.getSystemWindowInsetTop();
+            ViewGroup.LayoutParams lp = statusSpace.getLayoutParams();
+            lp.height = top > 0 ? top : Look.px(20);
+            statusSpace.setLayoutParams(lp);
+            return insets.consumeSystemWindowInsets();
+        });
+        setContentView(frame);
+        frame.getViewTreeObserver().addOnGlobalFocusChangeListener((a, b) -> refreshKeys());
+
+        softKeysShown(!prefs.getBool(SettingsScreen.SOFT_KEYS, false));
+        open(new HomeScreen());
+        if (reopenSettings >= 0) {
+            SettingsScreen st = new SettingsScreen();
+            st.page = reopenSettings;
+            st.index = reopenIndex;
+            reopenSettings = -1;
+            open(st);
+        }
+        model.start();
+    }
+
+    /** Settings page/row to open again after a restyle (theme, text size, reset). */
+    static int reopenSettings = -1, reopenIndex;
+
+    /** Builds the whole window again with the new look, landing back on Settings. */
+    void restyle() {
+        Screen t = top();
+        if (t instanceof SettingsScreen) {
+            reopenSettings = ((SettingsScreen) t).page;
+            reopenIndex = ((SettingsScreen) t).index;
+        }
+        recreate();
+    }
+
+    void softKeysShown(boolean on) {
+        skBar.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    protected void onDestroy() {
+        model.stop();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // The Home key (or another app's "go home"): back to Home, everything above it closed.
+        if (Intent.ACTION_MAIN.equals(intent.getAction())) home();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        model.refresh();
+    }
+
+    // ---- the stack (thooton's open / close / replace / home) ----
+
+    Screen top() {
+        return stack.isEmpty() ? null : stack.get(stack.size() - 1);
+    }
+
+    /** The screen under the top overlays: what the window background follows. */
+    Screen base() {
+        for (int i = stack.size() - 1; i >= 0; i--) if (!stack.get(i).overlay()) return stack.get(i);
+        return null;
+    }
+
+    void open(Screen s) {
+        Screen below = top();
+        if (below != null) {
+            below.remember();
+            below.hidden();
+            Screen.block(below.view, true);
+        }
+        s.app = this;
+        s.view = s.build();
+        stack.add(s);
+        show(s, s.first());
+    }
+
+    void close() {
+        if (stack.size() <= 1) return; // Home is never closed.
+        Screen gone = stack.remove(stack.size() - 1);
+        gone.hidden();
+        gone.closed();
+        Screen back = top();
+        Screen.block(back.view, false);
+        show(back, back.restore());
+    }
+
+    void replace(Screen s) {
+        if (stack.size() > 1) {
+            Screen gone = stack.remove(stack.size() - 1);
+            gone.hidden();
+            gone.closed();
+            Screen.block(top().view, false);
+        }
+        open(s);
+    }
+
+    /** Back to Home with nothing above it; focus where Home keeps it. */
+    void home() {
+        while (stack.size() > 1) {
+            Screen gone = stack.remove(stack.size() - 1);
+            gone.hidden();
+            gone.closed();
+        }
+        Screen h = top();
+        if (h == null) return;
+        Screen.block(h.view, false);
+        show(h, h.first());
+    }
+
+    private void show(Screen s, View focus) {
+        content.removeAllViews();
+        // An overlay keeps every screen below it down to the last full screen visible (dimmed by itself).
+        int from = stack.size() - 1;
+        while (from > 0 && stack.get(from).overlay()) from--;
+        for (int i = from; i < stack.size(); i++) {
+            View v = stack.get(i).view;
+            if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+            content.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        }
+        Screen b = base();
+        frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
+        s.shown();
+        // shown() may rebuild the rows: a remembered row that is gone gives way to what the screen keeps now
+        if (focus != null && !focus.isAttachedToWindow()) focus = s.restore();
+        View target = focus != null ? focus : s.first();
+        Screen.focus(target);
+        refreshKeys();
+    }
+
+    // ---- soft-key bar ----
+
+    private View softBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                new ColorDrawable(Look.LINE), inset(new ColorDrawable(Look.SOFT_BAR))}));
+        skLeft = Look.text(this, "", 12.5f, 500, Look.TX);
+        skLeft.setPadding(Look.px(10), 0, 0, 0);
+        skLeft.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        skCenter = Look.text(this, "", 12f, 600, 0xFFFFFFFF);
+        skCenter.setGravity(Gravity.CENTER);
+        skCenter.setPadding(Look.px(12), Look.px(2), Look.px(12), Look.px(3));
+        skCenter.setBackground(Look.round(Look.ACC, 99));
+        skRight = Look.text(this, "", 12.5f, 500, Look.TX);
+        skRight.setPadding(0, 0, Look.px(10), 0);
+        skRight.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        bar.addView(skLeft, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout mid = new FrameLayout(this);
+        mid.addView(skCenter, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        bar.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(skRight, new LinearLayout.LayoutParams(0, -2, 1));
+        return bar;
+    }
+
+    private android.graphics.drawable.Drawable inset(android.graphics.drawable.Drawable d) {
+        return new android.graphics.drawable.InsetDrawable(d, 0, Math.max(1, Look.px(1)), 0, 0);
+    }
+
+    void refreshKeys() {
+        Screen s = top();
+        if (s == null || skLeft == null) return;
+        String[] k = s.keys();
+        skLeft.setText(k[0]);
+        skCenter.setText(k[1]);
+        skCenter.setVisibility(k[1].isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        skRight.setText(k[2]);
+    }
+
+    String[] softKeyLabels() {
+        return new String[]{skLeft.getText().toString(), skCenter.getVisibility() == View.VISIBLE
+                ? skCenter.getText().toString() : "", skRight.getText().toString()};
+    }
+
+    // ---- keys ----
+
+    static boolean isOk(int code) {
+        return code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
+    }
+
+    static boolean isDpad(int code) {
+        return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
+
+    static int digitOf(int code) {
+        if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) return code - KeyEvent.KEYCODE_0;
+        if (code >= KeyEvent.KEYCODE_NUMPAD_0 && code <= KeyEvent.KEYCODE_NUMPAD_9) return code - KeyEvent.KEYCODE_NUMPAD_0;
+        return -1;
+    }
+
+    /** Keys that act on release and may have a hold. */
+    private static boolean releaseKey(int code) {
+        return isOk(code) || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_SOFT_LEFT
+                || code == KeyEvent.KEYCODE_SOFT_RIGHT || code == KeyEvent.KEYCODE_MENU
+                || code == KeyEvent.KEYCODE_STAR || code == KeyEvent.KEYCODE_POUND
+                || code == KeyEvent.KEYCODE_CALL || code == KeyEvent.KEYCODE_ENDCALL || digitOf(code) >= 0;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        Screen s = top();
+        if (s == null) return super.dispatchKeyEvent(e);
+        int code = e.getKeyCode();
+        if (s.key(e)) {
+            after();
+            return true;
+        }
+        if (isDpad(code)) {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+            if (!s.move(code, e)) {
+                View f = content.findFocus();
+                View next = f == null ? null : f.focusSearch(direction(code));
+                if (next != null && s.within(next)) next.requestFocus();
+            }
+            after();
+            return true;
+        }
+        if (!releaseKey(code)) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) {
+                downSeen.put(code, true);
+                holdDone.put(code, false);
+            } else if ((e.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0 && downSeen.get(code) && !holdDone.get(code)) {
+                holdDone.put(code, hold(s, code));
+                after();
+            }
+            return true;
+        }
+        if (e.getAction() == KeyEvent.ACTION_UP) {
+            boolean act = downSeen.get(code) && !holdDone.get(code) && !e.isCanceled();
+            downSeen.put(code, false);
+            holdDone.put(code, false);
+            if (act) press(s, code);
+            after();
+        }
+        return true;
+    }
+
+    private static int direction(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return View.FOCUS_UP;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return View.FOCUS_DOWN;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return View.FOCUS_LEFT;
+            default: return View.FOCUS_RIGHT;
+        }
+    }
+
+    private boolean hold(Screen s, int code) {
+        if (isOk(code)) return s.okHold();
+        switch (code) {
+            case KeyEvent.KEYCODE_BACK: return s.backHold();
+            case KeyEvent.KEYCODE_SOFT_LEFT:
+            case KeyEvent.KEYCODE_MENU: return s.softLeftHold();
+            case KeyEvent.KEYCODE_SOFT_RIGHT: return s.softRightHold();
+            case KeyEvent.KEYCODE_POUND: return s.poundHold();
+            default: return false;
+        }
+    }
+
+    private void press(Screen s, int code) {
+        if (isOk(code)) { s.ok(); return; }
+        int d = digitOf(code);
+        if (d >= 0) { s.digit(d); return; }
+        switch (code) {
+            case KeyEvent.KEYCODE_BACK:
+                if (!s.back()) close();
+                return;
+            case KeyEvent.KEYCODE_SOFT_LEFT:
+            case KeyEvent.KEYCODE_MENU: s.softLeft(); return;
+            case KeyEvent.KEYCODE_SOFT_RIGHT: s.softRight(); return;
+            case KeyEvent.KEYCODE_STAR: s.star(); return;
+            case KeyEvent.KEYCODE_POUND: s.pound(); return;
+            case KeyEvent.KEYCODE_CALL:
+                if (!s.call()) Launch.dialer(this, null);
+                return;
+            case KeyEvent.KEYCODE_ENDCALL: home(); return;
+            default:
+        }
+    }
+
+    /** The focus safety net: after every key the top screen must hold the focus. */
+    private void after() {
+        Screen s = top();
+        if (s == null) return;
+        View f = content.findFocus();
+        if (f == null || !s.within(f)) {
+            View back = s.restore();
+            if (back != null) {
+                focusRescues++;
+                back.requestFocus();
+            }
+        }
+        refreshKeys();
+    }
+}

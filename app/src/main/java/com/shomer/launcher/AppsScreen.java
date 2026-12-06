@@ -1,0 +1,528 @@
+package com.shomer.launcher;
+
+import android.content.Context;
+import android.graphics.Typeface;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.TypefaceSpan;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * All apps (mockups 2 and 3), in the layout the person picked in Settings ("appsView"): a 3×3 grid, a big
+ * 2×3 grid, or a list with a keypad (T9) filter. D-pad: in a grid all four directions walk the tiles and
+ * flow onto the next/previous page at the row's edge (GridNav); in the list Up/Down walk the rows across
+ * pages and Left/Right turn the page. Every app is reachable; the focus is always on an app (or, when a
+ * filter matches nothing, on the filter bar). In a grid, keys 2-9 start the keypad search: the list opens
+ * with that letter typed, and Back past the last letter goes back to the grid. Hold OK opens the app's options.
+ * No hint lines (owner, Dec 4): only the soft-key labels say what keys do.
+ */
+final class AppsScreen extends Screen implements Model.Listener {
+
+    static final String VIEW_KEY = "appsView";
+    static final int GRID = 0, BIG = 1, LIST = 2;
+    static final int LIST_ROWS = 4;
+
+    int mode = -1;
+    /** The apps shown, in order (the filtered list in list mode). */
+    final List<App> shown = new ArrayList<>();
+    /** The focused app's index in `shown`. */
+    int index;
+    int page;
+    /** The keypad digits typed in list mode. */
+    String filter = "";
+    /** The grid mode a keypad search was started from, or -1 (the list is the person's own choice). */
+    int from = -1;
+    private String fromKey;
+
+    /** The stops on the current page, in order; tests read them. */
+    final List<View> items = new ArrayList<>();
+    TextView title, meta, filterText;
+    LinearLayout dots, body;
+    View filterBar, cursor;
+
+    /** Move mode (mockup 7): the slot the app came from, or -1; `base` is the order before the move. */
+    int moveFrom = -1;
+    private List<App> base;
+
+    boolean moving() { return moveFrom >= 0; }
+
+    AppsScreen() {}
+
+    AppsScreen(int mode) { this.mode = mode; }
+
+    int cols() { return mode == BIG ? 2 : 3; }
+
+    int perPage() { return mode == LIST ? LIST_ROWS : mode == BIG ? 6 : 9; }
+
+    @Override
+    View build() {
+        Context c = app;
+        if (mode < 0) mode = Math.max(0, Math.min(2, app.prefs.getInt(VIEW_KEY, GRID)));
+        FrameLayout root = new FrameLayout(c);
+        root.setClipChildren(false);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setClipChildren(false);
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout hdr = new LinearLayout(c);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPadding(Look.px(12), Look.px(2), Look.px(12), Look.px(6));
+        title = Look.text(c, "Apps", 16, 600, Look.TX);
+        hdr.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        meta = Look.text(c, "", 11.5f, 400, Look.DIM);
+        hdr.addView(meta);
+        dots = new LinearLayout(c);
+        dots.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-2, -2);
+        dp.leftMargin = Look.px(7);
+        hdr.addView(dots, dp);
+        col.addView(hdr);
+
+        LinearLayout fb = new LinearLayout(c);
+        fb.setGravity(Gravity.CENTER_VERTICAL);
+        fb.setPadding(Look.px(8), 0, Look.px(8), 0);
+        // The bar is a stop only when a filter matches nothing, so the focus always has a home.
+        fb.setFocusable(false);
+        fb.setDefaultFocusHighlightEnabled(false);
+        fb.setBackground(Look.focusable(Look.round(Look.CARD, 10, Look.LINE, 1), 10));
+        fb.addView(Look.icon(c, Icon.DIALPAD, 16, Look.DIM));
+        filterText = Look.text(c, "", 14, 600, Look.TX);
+        filterText.setLetterSpacing(2f / 14f);
+        LinearLayout.LayoutParams ftp = new LinearLayout.LayoutParams(-2, -2);
+        ftp.leftMargin = Look.px(6);
+        fb.addView(filterText, ftp);
+        cursor = new View(c);
+        cursor.setBackgroundColor(Look.ACC);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Math.max(1, Look.px(1.5f)), Look.px(15));
+        cp.leftMargin = Look.px(3);
+        fb.addView(cursor, cp);
+        fb.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, Look.px(30));
+        fp.setMargins(Look.px(8), 0, Look.px(8), Look.px(6));
+        col.addView(fb, fp);
+        filterBar = fb;
+
+        body = new LinearLayout(c);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setClipChildren(false);
+        body.setClipToPadding(false);
+        col.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        app.model.listen(this);
+        load(null);
+        return root;
+    }
+
+    /** Re-reads the apps; keeps the focus on `keep` (an app key) when it is still shown. */
+    private void load(String keep) {
+        shown.clear();
+        List<App> all = mode == LIST ? app.model.reachable() : app.model.pages();
+        shown.addAll(mode == LIST ? T9.filter(all, filter) : all);
+        int at = -1;
+        if (keep != null) for (int i = 0; i < shown.size(); i++) if (shown.get(i).key.equals(keep)) at = i;
+        index = at >= 0 ? at : Math.max(0, Math.min(index, shown.size() - 1));
+        if (shown.isEmpty()) index = -1;
+        page = index < 0 ? 0 : index / perPage();
+        render();
+    }
+
+    private void render() {
+        boolean list = mode == LIST;
+        filterBar.setVisibility(list ? View.VISIBLE : View.GONE);
+        filterText.setText(filter);
+        filterText.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean none = list && shown.isEmpty();
+        filterBar.setFocusable(none);
+        filterBar.setFocusableInTouchMode(none);
+
+        body.removeAllViews();
+        items.clear();
+        int per = perPage(), from = page * per, n = GridNav.onPage(shown.size(), per, page);
+        if (list) {
+            for (int i = 0; i < n; i++) body.addView(row(shown.get(from + i), from + i), rowParams());
+        } else {
+            body.setPadding(Look.px(8), 0, Look.px(8), 0);
+            int cols = cols(), rows = per / cols;
+            for (int r = 0; r < rows; r++) {
+                LinearLayout line = new LinearLayout(app);
+                line.setClipChildren(false);
+                for (int k = 0; k < cols; k++) {
+                    int s = r * cols + k;
+                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, Look.px(moving() ? 68 : 74), 1);
+                    if (k > 0) tp.leftMargin = Look.px(4);
+                    if (s < n) line.addView(tile(shown.get(from + s), s), tp);
+                    else line.addView(new View(app), tp);
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                if (r > 0) lp.topMargin = Look.px(4);
+                body.addView(line, lp);
+            }
+        }
+        if (list) body.setPadding(0, 0, 0, 0);
+
+        int pages = GridNav.pages(shown.size(), per);
+        if (list) {
+            meta.setText(filter.isEmpty() ? "List · " + (page + 1) + " of " + pages
+                    : "List · " + shown.size() + " match");
+        } else {
+            meta.setText((page + 1) + " of " + pages);
+        }
+        dots.removeAllViews();
+        if (!list && pages > 1) {
+            for (int p = 0; p < pages; p++) {
+                View d = new View(app);
+                d.setBackground(Look.round(p == page ? Look.ACC : Look.DOT, 3));
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Look.px(p == page ? 14 : 5), Look.px(5));
+                if (p > 0) l.leftMargin = Look.px(5);
+                dots.addView(d, l);
+            }
+        }
+        dots.setVisibility(dots.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+        title.setText(moving() ? "Move " + shown.get(index).label : "Apps");
+        if (view != null) focusIndex();
+        if (app != null) app.refreshKeys();
+    }
+
+    private LinearLayout.LayoutParams rowParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Look.px(44));
+        lp.setMargins(Look.px(8), 0, Look.px(8), Look.px(4));
+        return lp;
+    }
+
+    private View tile(App a, int slot) {
+        Context c = app;
+        FrameLayout t = new FrameLayout(c);
+        t.setClipChildren(false);
+        Look.stop(t, null, 14);
+        LinearLayout in = new LinearLayout(c);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setGravity(Gravity.CENTER);
+        in.setClipChildren(false);
+        float size = mode == BIG ? 40 : 34;
+        View icon = Tiles.icon(c, a, size);
+        in.addView(icon, new LinearLayout.LayoutParams(Look.px(size), Look.px(size)));
+        TextView name = Look.text(c, a.label, mode == BIG ? 12.5f : 11, 400, Look.LABEL);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(Look.px(3), 0, Look.px(3), 0);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.topMargin = Look.px(5);
+        in.addView(name, np);
+        t.addView(in, new FrameLayout.LayoutParams(-1, -1));
+        t.setOnFocusChangeListener((v, f) -> {
+            name.setTextColor(f ? Look.TX : Look.LABEL);
+            name.setTypeface(Look.face(f ? 600 : 400));
+            icon.setScaleX(f ? 1.08f : 1f);
+            icon.setScaleY(f ? 1.08f : 1f);
+        });
+        final int at = page * perPage() + slot;
+        if (moving() && at == index) {
+            t.setSelected(true);
+            t.setScaleX(1.06f);
+            t.setScaleY(1.06f);
+            t.setTranslationY(-Look.px(3));
+            char[] g = {Icon.KEYBOARD_ARROW_UP, Icon.KEYBOARD_ARROW_DOWN, Icon.KEYBOARD_ARROW_LEFT, Icon.KEYBOARD_ARROW_RIGHT};
+            int[] grav = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+                    Gravity.START | Gravity.TOP, Gravity.END | Gravity.TOP};
+            for (int k = 0; k < 4; k++) {
+                TextView ar = Look.icon(c, g[k], 14, Look.KEYNUM_F);
+                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(-2, -2, grav[k]);
+                if (k == 0) ap.topMargin = -Look.px(1);
+                if (k == 1) ap.bottomMargin = -Look.px(2);
+                if (k >= 2) { ap.topMargin = Look.px(26); ap.leftMargin = Look.px(1); ap.rightMargin = Look.px(1); }
+                t.addView(ar, ap);
+            }
+        } else if (moving() && at == moveFrom) {
+            icon.setAlpha(0.45f);
+            name.setAlpha(0.5f);
+        }
+        t.setOnClickListener(v -> open(at));
+        t.setContentDescription(a.label);
+        items.add(t);
+        return t;
+    }
+
+    private View row(App a, int at) {
+        Context c = app;
+        LinearLayout r = new LinearLayout(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setClipChildren(false); // the badge hangs over the icon's corner
+        r.setPadding(Look.px(8), 0, Look.px(8), 0);
+        Look.stop(r, Look.round(Look.CARD, 12), 12);
+        r.addView(Tiles.icon(c, a, 30), new LinearLayout.LayoutParams(Look.px(30), Look.px(30)));
+        TextView name = Look.text(c, label(a), 14, 500, Look.TX);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
+        np.leftMargin = Look.px(10);
+        r.addView(name, np);
+        r.setOnClickListener(v -> open(at));
+        r.setContentDescription(a.label);
+        items.add(r);
+        return r;
+    }
+
+    /** The name with the typed letters picked out (mockup 3). */
+    private CharSequence label(App a) {
+        int[] m = T9.match(a.label, filter);
+        if (m == null || m[1] == 0) return a.label;
+        SpannableString s = new SpannableString(a.label);
+        s.setSpan(new ForegroundColorSpan(Look.MATCH), m[0], m[0] + m[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), m[0], m[0] + m[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private void focusIndex() {
+        View v = first();
+        if (v != null) Screen.focus(v);
+    }
+
+    @Override
+    View first() {
+        if (index >= 0 && !items.isEmpty()) return items.get(Math.min(index - page * perPage(), items.size() - 1));
+        return filterBar.isFocusable() ? filterBar : null;
+    }
+
+    @Override
+    View restore() {
+        return first(); // the views are rebuilt per page; the index is what is remembered
+    }
+
+    @Override
+    String[] keys() {
+        int pages = GridNav.pages(shown.size(), perPage());
+        if (moving()) return new String[]{"Prev", "Place", "Next"};
+        String open = shown.isEmpty() ? "" : "Open";
+        if (mode == LIST) return new String[]{"Home", open, filter.isEmpty() ? "" : "Clear"};
+        return new String[]{page == 0 ? "Home" : "Prev", open, pages > 1 ? "Next" : ""};
+    }
+
+    /** Moves the focus to app `i`, turning the page if needed. */
+    void go(int i) {
+        if (i < 0 || i >= shown.size()) return;
+        index = i;
+        int p = i / perPage();
+        if (p != page) {
+            page = p;
+            render();
+        } else {
+            focusIndex();
+        }
+    }
+
+    void turn(int delta) {
+        int pages = GridNav.pages(shown.size(), perPage());
+        if (pages <= 1 || index < 0) return;
+        int p = ((page + delta) % pages + pages) % pages;
+        int slot = index - page * perPage();
+        int to = p * perPage() + Math.min(slot, GridNav.onPage(shown.size(), perPage(), p) - 1);
+        if (moving()) moveTo(to); else go(to);
+    }
+
+    /** Starts moving the focused app (grids only). */
+    void startMove() {
+        if (mode == LIST || index < 0) return;
+        base = new ArrayList<>(shown);
+        moveFrom = index;
+        render();
+    }
+
+    /** The preview: the moved app in slot `to`, the app that was there in the slot it came from. */
+    void moveTo(int to) {
+        if (to < 0 || to >= base.size()) return;
+        shown.clear();
+        shown.addAll(base);
+        App a = shown.get(moveFrom);
+        shown.set(moveFrom, shown.get(to));
+        shown.set(to, a);
+        index = to;
+        page = to / perPage();
+        render();
+    }
+
+    void place() {
+        List<String> keys = new ArrayList<>();
+        for (App a : base) keys.add(a.key);
+        int from = moveFrom, to = index;
+        moveFrom = -1;
+        base = null;
+        app.model.arrange.swap(keys, from, to);
+        app.model.save(); // redraws through changed(), focus staying on the moved app
+        if (from == to) render();
+    }
+
+    void cancelMove() {
+        if (!moving()) return;
+        shown.clear();
+        shown.addAll(base);
+        index = moveFrom;
+        page = index / perPage();
+        moveFrom = -1;
+        base = null;
+        render();
+    }
+
+    @Override
+    boolean move(int code, KeyEvent e) {
+        if (shown.isEmpty()) return true;
+        if (mode == LIST) {
+            switch (code) {
+                case KeyEvent.KEYCODE_DPAD_UP: go((index - 1 + shown.size()) % shown.size()); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: go((index + 1) % shown.size()); return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT: turn(-1); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: turn(1); return true;
+                default: return false;
+            }
+        }
+        int dir;
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: dir = GridNav.UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: dir = GridNav.DOWN; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: dir = GridNav.LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: dir = GridNav.RIGHT; break;
+            default: return false;
+        }
+        int to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
+        if (moving()) moveTo(to); else go(to);
+        return true;
+    }
+
+    private void open(int i) {
+        if (i >= 0 && i < shown.size()) Launch.app(app, shown.get(i));
+    }
+
+    @Override
+    void ok() {
+        if (moving()) place();
+        else open(index);
+    }
+
+    /** Hold OK: the focused app's options (move, rename, pin, hide). */
+    @Override
+    boolean okHold() {
+        if (moving()) return true;
+        App a = focusedApp();
+        if (a != null) app.open(new OptionsSheet(a, mode == LIST ? -1 : index % perPage(), mode == LIST ? -1 : page,
+                mode == LIST ? null : this::startMove));
+        return true;
+    }
+
+    App focusedApp() { return index >= 0 && index < shown.size() ? shown.get(index) : null; }
+
+    @Override
+    void softLeft() {
+        if (moving()) turn(-1);
+        else if (mode != LIST && page > 0) turn(-1);
+        else app.home();
+    }
+
+    @Override
+    void softRight() {
+        if (moving()) turn(1);
+        else if (mode == LIST) clear();
+        else turn(1);
+    }
+
+    @Override
+    boolean back() {
+        if (moving()) {
+            cancelMove();
+            return true;
+        }
+        if (mode == LIST && !filter.isEmpty()) {
+            if (filter.length() == 1 && from >= 0) backToGrid();
+            else setFilter(filter.substring(0, filter.length() - 1));
+            return true;
+        }
+        app.home();
+        return true;
+    }
+
+    @Override
+    boolean backHold() {
+        if (moving()) {
+            cancelMove();
+            return true;
+        }
+        if (mode == LIST && !filter.isEmpty()) {
+            if (from >= 0) backToGrid();
+            else clear();
+            return true;
+        }
+        app.home();
+        return true;
+    }
+
+    void clear() {
+        if (from >= 0) backToGrid();
+        else if (!filter.isEmpty()) setFilter("");
+    }
+
+    /** Ends a search started from a grid: back to that grid, on the app that had the focus. */
+    private void backToGrid() {
+        mode = from;
+        from = -1;
+        filter = "";
+        String k = fromKey;
+        fromKey = null;
+        load(k);
+    }
+
+    private void setFilter(String f) {
+        filter = f;
+        index = 0;
+        load(null);
+    }
+
+    @Override
+    boolean digit(int d) {
+        if (moving()) return true;
+        if (d < 2) return true; // 0 and 1 carry no letters
+        if (mode != LIST) {
+            // A grid turns into the list for the search; the person's saved layout stays as it is.
+            App a = focusedApp();
+            fromKey = a == null ? null : a.key;
+            from = mode;
+            mode = LIST;
+            filter = String.valueOf(d);
+            index = 0;
+            load(null);
+            return true;
+        }
+        setFilter(filter + d);
+        return true;
+    }
+
+    /** # switches between the grid and the list, and remembers it. */
+    @Override
+    boolean pound() {
+        if (moving()) return true;
+        String keep = index >= 0 && index < shown.size() ? shown.get(index).key : null;
+        mode = mode == LIST ? (from >= 0 ? from : GRID) : LIST;
+        from = -1;
+        fromKey = null;
+        filter = "";
+        app.prefs.putInt(VIEW_KEY, mode);
+        load(keep);
+        return true;
+    }
+
+    @Override
+    public void changed() {
+        if (moving()) { // the apps changed under a move: drop the move, keep the focus on that app
+            cancelMove();
+        }
+        String keep = index >= 0 && index < shown.size() ? shown.get(index).key : null;
+        load(keep);
+    }
+
+    @Override
+    void closed() { app.model.unlisten(this); }
+}
