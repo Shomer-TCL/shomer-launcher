@@ -55,9 +55,17 @@ final class Launch {
         return pkg(a, AppRules.SETTINGS);
     }
 
-    /** The system's small Wi-Fi panel (a real on/off needs the platform key; see the build notes). */
+    /** One page of Shomer Settings by its android.settings.* action (it answers those), or its
+     *  main page. Always Shomer Settings, never the stock app. */
+    static boolean settingsPage(Activity a, String action) {
+        Intent i = new Intent(action).setPackage(AppRules.SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return start(a, i) || settings(a);
+    }
+
+    /** Shomer Settings' Wi-Fi page: on/off, networks, joining. (Not the stock Wi-Fi panel, whose
+     *  "See more" leads into the stock Settings.) */
     static boolean wifiPanel(Activity a) {
-        return start(a, new Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) || settings(a);
+        return settingsPage(a, Settings.ACTION_WIFI_SETTINGS);
     }
 
     static boolean pkg(Activity a, String pkg) {

@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
  * The panel (mockup 5): the date, five quick tiles, brightness, then the live notifications from
  * {@link NotifListener}. Up/Down walk tiles, brightness, each alert and Clear all, wrapping; Left/Right walk the
  * tiles (wrapping) and set the brightness. OK opens or switches; hold OK on an alert gives its actions, on a tile
- * the Shomer Settings app. No hint lines (owner, Dec 4).
+ * that tile's page in Shomer Settings. No hint lines (owner, Dec 4).
  */
 final class AlertsScreen extends Screen {
 
@@ -248,7 +248,7 @@ final class AlertsScreen extends Screen {
             case DND:
                 NotificationManager nm = (NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm == null || !nm.isNotificationPolicyAccessGranted()) {
-                    Launch.settings(a); // Shomer Settings, never the stock app
+                    Launch.settingsPage(a, "android.settings.ZEN_MODE_SETTINGS"); // Shomer Settings' Do not disturb
                     return;
                 }
                 nm.setInterruptionFilter(on[DND] ? NotificationManager.INTERRUPTION_FILTER_ALL
@@ -586,9 +586,14 @@ final class AlertsScreen extends Screen {
         View f = view.findFocus();
         int ai = alerts.indexOf(f);
         if (ai >= 0) actions(list.get(ai));
-        else if (tiles.contains(f)) Launch.settings(app);
+        else if (tiles.contains(f)) Launch.settingsPage(app, PAGES[tiles.indexOf(f)]);
         return true;
     }
+
+    /** Hold OK on a tile: its own page in Shomer Settings (the flashlight has none: the main page). */
+    private static final String[] PAGES = {
+            "android.settings.WIFI_SETTINGS", "android.settings.BLUETOOTH_SETTINGS", "android.settings.SETTINGS",
+            "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
 
     @Override
     void softLeft() {
