@@ -28,3 +28,5 @@ This lists the public package IDs and the declared minimum Android **API level**
 | video | `com.shomer.video` | 27 | Grant media access for playback, and authorize deletion separately if needed. |
 
 See the [final Flip 2 acceptance checklist](flip2-final-checklist.md).
+
+See also the [local verification record and work branches](docs/local-checks.md).
