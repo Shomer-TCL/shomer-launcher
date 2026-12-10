@@ -57,6 +57,14 @@ final class AlertsScreen extends Screen {
     boolean access;
 
     private final boolean[] on = new boolean[5];
+    private final BluetoothTile bluetooth = new BluetoothTile();
+    private final Runnable bluetoothTimeout = () -> {
+        if (bluetooth.finishWait(bluetoothAdapter()) && app.top() == this) {
+            Launch.toast(app, "Bluetooth change not confirmed");
+        }
+        syncBluetoothTile();
+        paintTiles();
+    };
     private final List<TextView> tileNames = new ArrayList<>();
     private LinearLayout alertBox;
     private TextView count;
@@ -177,10 +185,8 @@ final class AlertsScreen extends Screen {
             WifiManager w = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             on[WIFI] = w != null && w.isWifiEnabled();
         } catch (RuntimeException e) { on[WIFI] = false; }
-        try {
-            BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter();
-            on[BT] = b != null && b.isEnabled();
-        } catch (RuntimeException e) { on[BT] = false; }
+        bluetooth.refresh(bluetoothAdapter());
+        syncBluetoothTile();
         on[LIGHT] = torchOn;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         on[VIBRATE] = am != null && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
@@ -191,6 +197,47 @@ final class AlertsScreen extends Screen {
     }
 
     boolean isOn(int k) { return on[k]; }
+
+    void refreshBluetooth() {
+        bluetooth.refresh(bluetoothAdapter());
+        syncBluetoothTile();
+        paintTiles();
+    }
+
+    void pauseBluetooth() {
+        if (view != null) view.removeCallbacks(bluetoothTimeout);
+        bluetooth.finishWait(bluetoothAdapter());
+    }
+
+    private void syncBluetoothTile() {
+        on[BT] = bluetooth.on();
+        tiles.get(BT).setContentDescription("Bluetooth, " + bluetooth.stateLabel());
+    }
+
+    private static BluetoothTile.Adapter bluetoothAdapter() {
+        BluetoothAdapter platform;
+        try {
+            platform = BluetoothAdapter.getDefaultAdapter();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (platform == null) return null;
+        return new BluetoothTile.Adapter() {
+            @Override public BluetoothTile.State state() {
+                switch (platform.getState()) {
+                    case BluetoothAdapter.STATE_ON: return BluetoothTile.State.ON;
+                    case BluetoothAdapter.STATE_OFF: return BluetoothTile.State.OFF;
+                    case BluetoothAdapter.STATE_TURNING_ON: return BluetoothTile.State.TURNING_ON;
+                    case BluetoothAdapter.STATE_TURNING_OFF: return BluetoothTile.State.TURNING_OFF;
+                    default: return BluetoothTile.State.UNAVAILABLE;
+                }
+            }
+
+            @Override public boolean requestEnabled(boolean enabled) {
+                return enabled ? platform.enable() : platform.disable();
+            }
+        };
+    }
 
     private void paintTiles() {
         on[LIGHT] = torchOn;
@@ -216,14 +263,21 @@ final class AlertsScreen extends Screen {
                 Launch.wifiPanel(a);
                 return;
             case BT:
-                try {
-                    BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter();
-                    if (b == null) break;
-                    if (b.isEnabled()) b.disable(); else b.enable();
-                    on[BT] = !on[BT];
-                } catch (RuntimeException e) {
-                    Launch.toast(a, "Bluetooth can't be switched here");
+                switch (bluetooth.press(bluetoothAdapter())) {
+                    case UNAVAILABLE:
+                        Launch.toast(a, "Bluetooth isn’t available");
+                        break;
+                    case REJECTED:
+                        Launch.toast(a, "Bluetooth can’t be switched here");
+                        break;
+                    case REQUESTED:
+                        view.removeCallbacks(bluetoothTimeout);
+                        if (bluetooth.busy()) view.postDelayed(bluetoothTimeout, 6_000);
+                        break;
+                    case BUSY:
+                        break;
                 }
+                syncBluetoothTile();
                 break;
             case LIGHT:
                 String id = torch();
@@ -541,6 +595,7 @@ final class AlertsScreen extends Screen {
         String left = ai >= 0 && list.get(ai).isClearable() ? "Dismiss" : "Settings";
         String centre;
         if (ti == WIFI) centre = "Open";
+        else if (ti == BT) centre = bluetooth.actionLabel();
         else if (ti >= 0) centre = on[ti] ? "Off" : "On";
         else if (f == bright) centre = "";
         else if (f != null && f == last) centre = access ? "Clear" : "Open";
@@ -623,6 +678,7 @@ final class AlertsScreen extends Screen {
     @Override
     void hidden() {
         app.model.unwatchAlerts(watcher);
+        pauseBluetooth();
         try {
             CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
             if (cm != null) cm.unregisterTorchCallback(torchCb);

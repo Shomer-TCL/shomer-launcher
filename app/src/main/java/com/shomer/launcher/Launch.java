@@ -15,71 +15,83 @@ final class Launch {
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(app.component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        return start(a, i);
+        return openedOrUnavailable(a, start(a, i), app.label);
     }
 
     /** The Shomer phone app, with `number` on its dial pad if given. */
     static boolean dialer(Activity a, String number) {
-        Intent i = new Intent(Intent.ACTION_DIAL, number == null ? null : Uri.fromParts("tel", number, null))
-                .setPackage(AppRules.PHONE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (start(a, i)) return true;
-        Intent m = a.getPackageManager().getLaunchIntentForPackage(AppRules.PHONE);
-        return m != null && start(a, m);
+        Intent i = new Intent(Intent.ACTION_DIAL, number == null ? null : Uri.fromParts("tel", number, null));
+        boolean opened = startCompanion(a, i, AppRules.PHONE);
+        // Only fall back to its main screen if there was no number to preserve.
+        if (!opened && number == null) opened = openPackage(a, AppRules.PHONE);
+        return openedOrUnavailable(a, opened, "Shomer Phone");
     }
 
     static boolean call(Activity a, String number) {
-        Intent i = new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return start(a, i) || dialer(a, number);
+        Intent i = new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null));
+        return startCompanion(a, i, AppRules.PHONE) || dialer(a, number);
     }
 
     static boolean message(Activity a, String number) {
-        Intent i = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
-                .setPackage(AppRules.MESSAGES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return start(a, i) || pkg(a, AppRules.MESSAGES);
+        Intent i = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null));
+        return openedOrUnavailable(a, startCompanion(a, i, AppRules.MESSAGES), "Shomer Messages");
     }
 
     static boolean saveContact(Activity a, String number) {
         Intent i = new Intent(Intent.ACTION_INSERT).setType("vnd.android.cursor.dir/contact")
-                .putExtra("phone", number).setPackage(AppRules.CONTACTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return start(a, i) || pkg(a, AppRules.CONTACTS);
+                .putExtra("phone", number);
+        return openedOrUnavailable(a, startCompanion(a, i, AppRules.CONTACTS), "Shomer Contacts");
     }
 
     static boolean contact(Activity a, long id) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.contacts/contacts/" + id))
-                .setPackage(AppRules.CONTACTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return start(a, i) || pkg(a, AppRules.CONTACTS);
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.contacts/contacts/" + id));
+        return openedOrUnavailable(a, startCompanion(a, i, AppRules.CONTACTS), "Shomer Contacts");
     }
 
     static boolean settings(Activity a) {
-        return pkg(a, AppRules.SETTINGS);
+        return openedOrUnavailable(a, openPackage(a, AppRules.SETTINGS), "Shomer Settings");
     }
 
-    /** One page of Shomer Settings by its android.settings.* action (it answers those), or its
-     *  main page. Always Shomer Settings, never the stock app. */
+    /** Open a Shomer Settings page or its own main screen. Never fall back to Android Settings. */
     static boolean settingsPage(Activity a, String action) {
-        Intent i = new Intent(action).setPackage(AppRules.SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return start(a, i) || settings(a);
+        return startCompanion(a, new Intent(action), AppRules.SETTINGS) || settings(a);
     }
 
-    /** Shomer Settings' Wi-Fi page: on/off, networks, joining. (Not the stock Wi-Fi panel, whose
-     *  "See more" leads into the stock Settings.) */
+    /** Do not open the stock Wi-Fi panel; its "See more" leads into the stock Settings. */
     static boolean wifiPanel(Activity a) {
         return settingsPage(a, Settings.ACTION_WIFI_SETTINGS);
     }
 
-    static boolean pkg(Activity a, String pkg) {
-        Intent i = a.getPackageManager().getLaunchIntentForPackage(pkg);
-        return i != null && start(a, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    static boolean calendar(Activity a) {
+        return openedOrUnavailable(a, openPackage(a, AppRules.CALENDAR), "Shomer Calendar");
     }
 
-    static boolean start(Activity a, Intent i) {
+    private static boolean openPackage(Activity a, String pkg) {
+        try {
+            Intent launch = a.getPackageManager().getLaunchIntentForPackage(pkg);
+            return launch != null && startCompanion(a, launch, pkg);
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    private static boolean startCompanion(Activity a, Intent i, String pkg) {
+        if (i.getComponent() != null && !pkg.equals(i.getComponent().getPackageName())) return false;
+        return start(a, i.setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    private static boolean start(Activity a, Intent i) {
         try {
             a.startActivity(i);
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
+    }
+
+    private static boolean openedOrUnavailable(Activity a, boolean opened, String name) {
+        if (!opened) toast(a, name + " isn’t available");
+        return opened;
     }
 
     static void toast(Activity a, String s) {

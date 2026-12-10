@@ -32,14 +32,13 @@ final class Arrange {
     }
 
     /**
-     * Brings the layout up to date with what is installed now. New apps go to the end (first run: the
-     * Shomer order, then A-Z); apps that are gone leave the page list (they go to the end if they return).
-     * Dock places of missing apps are kept, so a switched-off Messages comes back to its own place.
+     * Adds newly available components to the saved layout (first run: Shomer order, then A-Z).
+     * Component availability is transient: policy, app updates, or reinstall can make it disappear.
+     * Keep page order, hidden state, and dock slots until the user changes or resets their layout;
+     * the live page, dock, search, and hidden-app views all filter against available components.
      */
     void sync(Collection<String> installed, Map<String, String> labels) {
         Set<String> now = new LinkedHashSet<>(installed);
-        order.retainAll(now);
-        hidden.retainAll(now);
         List<String> fresh = new ArrayList<>();
         for (String k : now) if (!order.contains(k)) fresh.add(k);
         fresh.sort(Comparator.<String>comparingInt(k -> rank(k)).thenComparing(k -> lower(labels.get(k), k)));

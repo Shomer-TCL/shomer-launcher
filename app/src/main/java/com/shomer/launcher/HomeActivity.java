@@ -1,8 +1,13 @@
 package com.shomer.launcher;
 
 import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.SparseBooleanArray;
 import android.view.Gravity;
@@ -43,6 +48,12 @@ public class HomeActivity extends Activity {
 
     private final SparseBooleanArray downSeen = new SparseBooleanArray();
     private final SparseBooleanArray holdDone = new SparseBooleanArray();
+    private boolean bluetoothReceiverRegistered;
+    private final BroadcastReceiver bluetoothChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) refreshBluetoothTiles();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -117,9 +128,43 @@ public class HomeActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+        try {
+            // Bluetooth broadcasts can come from the privileged Bluetooth process, not system_server.
+            // Read the adapter on notification rather than trusting any broadcast-supplied state.
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothChanges, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(bluetoothChanges, filter);
+            bluetoothReceiverRegistered = true;
+        } catch (SecurityException ignored) {
+            // The tile can still query on resume and after a local request.
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        for (Screen screen : stack) {
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).pauseBluetooth();
+        }
+        if (bluetoothReceiverRegistered) {
+            unregisterReceiver(bluetoothChanges);
+            bluetoothReceiverRegistered = false;
+        }
+        super.onStop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         model.refresh();
+        refreshBluetoothTiles();
+    }
+
+    private void refreshBluetoothTiles() {
+        for (Screen screen : stack) {
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).refreshBluetooth();
+        }
     }
 
     // ---- the stack (thooton's open / close / replace / home) ----

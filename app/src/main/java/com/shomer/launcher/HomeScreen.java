@@ -383,7 +383,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         View f = view.findFocus();
         int i = dockItems.indexOf(f);
         if (i >= 0) openDock(i);
-        else if (f == card) Launch.pkg(app, AppRules.CALENDAR);
+        else if (f == card) Launch.calendar(app);
     }
 
     /** Hold OK on a dock app: its options (move, rename, remove from home). */
