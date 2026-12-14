@@ -426,6 +426,25 @@ public class M3Test {
     }
 
     @Test
+    public void alerts_accessChangeDoesNotFocusClearAllInPlaceOfSettings() {
+        NotifListener.fakeAccess = false;
+        AlertsScreen s = openAlerts();
+        key(DOWN);
+        key(DOWN);
+        assertSame(s.last, focus());
+
+        NotifListener.fakeAccess = true;
+        s.reload();
+        assertFalse(s.list.isEmpty());
+        assertNotNull(s.last);
+        assertSame(s.bright, focus());
+        int count = s.list.size();
+        key(OK);
+        assertEquals(count, s.list.size());
+        assertSame(s, a.top());
+    }
+
+    @Test
     public void alerts_codeDetection() {
         assertEquals("482 913", AlertsScreen.code("Bank", "Your verification code is 482913"));
         assertEquals("482 913", AlertsScreen.code("Your code", "482-913 expires in 5 min"));

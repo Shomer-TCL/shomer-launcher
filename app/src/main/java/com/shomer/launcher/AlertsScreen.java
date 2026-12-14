@@ -391,6 +391,7 @@ final class AlertsScreen extends Screen {
         int fi = alerts.indexOf(f);
         String keep = fi >= 0 ? list.get(fi).getKey() : null;
         boolean onLast = f != null && f == last;
+        boolean hadAccess = access;
 
         access = NotifListener.hasAccess(app);
         list.clear();
@@ -430,7 +431,11 @@ final class AlertsScreen extends Screen {
         View to = null;
         if (keep != null) for (int i = 0; i < list.size(); i++) if (list.get(i).getKey().equals(keep)) to = alerts.get(i);
         if (to == null && fi >= 0) to = !alerts.isEmpty() ? alerts.get(Math.min(fi, alerts.size() - 1)) : last;
-        if (to == null && onLast) to = last != null ? last : alerts.isEmpty() ? bright : alerts.get(alerts.size() - 1);
+        // The same slot can change from Settings to Clear all (or back). Do not focus a different action.
+        if (to == null && onLast) {
+            if (access != hadAccess) to = bright;
+            else to = last != null ? last : alerts.isEmpty() ? bright : alerts.get(alerts.size() - 1);
+        }
         if (to == null && (fi >= 0 || onLast)) to = bright;
         if (to != null) {
             setLastFocus(to);
