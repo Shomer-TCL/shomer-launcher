@@ -547,8 +547,16 @@ public class M3Test {
         assertEquals(AppRules.MESSAGES, a.model.dock().get(0).pkg);
         assertEquals(AppRules.PHONE, a.model.dock().get(1).pkg);
         assertSame(d, a.top());
+        // The options sheet closes before the move is saved. Focus must follow Phone
+        // after the resulting refill instead of remaining on the old index (Messages).
+        assertSame(d.items.get(1), focus());
+        key(OK);
+        Sheet reopened = (Sheet) a.top();
+        assertEquals(AppRules.PHONE, reopened.icon.pkg);
+        key(KeyEvent.KEYCODE_BACK);
+        assertSame(d.items.get(1), focus());
         // remove Calendar
-        key(UP);
+        key(UP); key(UP);
         Sheet r = (Sheet) (open(OK));
         int rm = rowOf(r, "Remove from home");
         for (int i = 0; i < rm; i++) key(DOWN);

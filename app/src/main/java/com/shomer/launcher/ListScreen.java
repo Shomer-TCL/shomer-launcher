@@ -69,13 +69,23 @@ abstract class ListScreen extends Screen implements Model.Listener {
         return col;
     }
 
-    /** Builds the rows again, keeping the focus at the same place in the list. */
+    /** Builds the rows again, keeping the same app focused when it remains in the list. */
     void refill() {
         View f = view == null ? null : view.findFocus();
         int fi = items.indexOf(f);
         if (fi >= 0) at = fi;
+        App selected = at >= 0 && at < rows.size() ? rows.get(at).app : null;
         rows.clear();
         fill();
+        if (selected != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                App candidate = rows.get(i).app;
+                if (candidate != null && selected.key.equals(candidate.key)) {
+                    at = i;
+                    break;
+                }
+            }
+        }
         titleV.setText(title());
         metaV.setText(meta());
         box.removeAllViews();
