@@ -441,7 +441,8 @@ final class AppsScreen extends Screen implements Model.Listener {
             else setFilter(filter.substring(0, filter.length() - 1));
             return true;
         }
-        app.home();
+        // Apps is pushed from Home. Pop it as Back so Home can restore its dock focus.
+        app.close();
         return true;
     }
 

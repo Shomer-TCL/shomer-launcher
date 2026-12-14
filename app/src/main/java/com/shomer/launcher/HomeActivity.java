@@ -204,7 +204,7 @@ public class HomeActivity extends Activity {
         gone.closed();
         Screen back = top();
         Screen.block(back.view, false);
-        show(back, back.restore());
+        show(back, null, true);
     }
 
     void replace(Screen s) {
@@ -231,6 +231,10 @@ public class HomeActivity extends Activity {
     }
 
     private void show(Screen s, View focus) {
+        show(s, focus, false);
+    }
+
+    private void show(Screen s, View focus, boolean restore) {
         releases.clear(); // opening and closing a sheet still interrupts a held key
         content.removeAllViews();
         // An overlay keeps every screen below it down to the last full screen visible (dimmed by itself).
@@ -245,7 +249,8 @@ public class HomeActivity extends Activity {
         frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
         s.shown();
         // shown() may rebuild the rows: a remembered row that is gone gives way to what the screen keeps now
-        if (focus != null && !focus.isAttachedToWindow()) focus = s.restore();
+        // A full screen detaches the one underneath it. Restore only after reattaching.
+        if (restore || (focus != null && !focus.isAttachedToWindow())) focus = s.restore();
         View target = focus != null ? focus : s.first();
         Screen.focus(target);
         refreshKeys();
