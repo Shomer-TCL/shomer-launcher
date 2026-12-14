@@ -143,6 +143,25 @@ public class M3Test {
     }
 
     @Test
+    public void textEntry_caseSoftkeyAdvancesOneModeWhileInitialLetterIsPending() {
+        TextEntry t = new TextEntry("Rename", "", "Save", ignored -> {});
+        a.open(t);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("A", t.value());
+        assertEquals("Abc", a.softKeyLabels()[2]);
+
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertEquals("abc", a.softKeyLabels()[2]);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("Aa", t.value());
+
+        key(KeyEvent.KEYCODE_STAR);
+        assertEquals("ABC", a.softKeyLabels()[2]);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("AaA", t.value());
+    }
+
+    @Test
     public void apps_optionsPinHideAndMove() {
         a.prefs.putInt(AppsScreen.VIEW_KEY, AppsScreen.GRID);
         key(KeyEvent.KEYCODE_SOFT_RIGHT);

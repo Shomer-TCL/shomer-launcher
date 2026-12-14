@@ -143,8 +143,10 @@ final class TextEntry extends Screen {
 
     @Override
     boolean star() {
+        // Advance from the displayed mode; committing a pending initial may itself lower the case.
+        int next = (caseMode + 1) % CASE.length;
         commit();
-        caseMode = (caseMode + 1) % CASE.length;
+        caseMode = next;
         draw();
         return true;
     }
