@@ -276,6 +276,22 @@ public class AppsTest {
     }
 
     @Test
+    public void moveFromOpenOptionsDoesNotPickTheFallbackAfterPackageRemoval() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App gone = s.focusedApp();
+        Fixture.hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(a.top() instanceof OptionsSheet);
+        a.model.apps.remove(gone.key);
+        a.model.notifyChanged();
+        assertTrue(!gone.key.equals(s.focusedApp().key));
+
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER); // Move on the original app's sheet
+        assertSame(s, a.top());
+        assertTrue(!s.moving());
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
     public void incomingBadgeKeepsTheMovePreviewAndPlaceDoesNotOpenTheApp() {
         AppsScreen s = open(AppsScreen.GRID);
         App movingApp = s.focusedApp();

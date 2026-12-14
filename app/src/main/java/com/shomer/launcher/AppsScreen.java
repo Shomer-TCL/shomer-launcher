@@ -410,7 +410,11 @@ final class AppsScreen extends Screen implements Model.Listener {
         if (moving()) return true;
         App a = focusedApp();
         if (a != null) app.open(new OptionsSheet(a, mode == LIST ? -1 : index % perPage(), mode == LIST ? -1 : page,
-                mode == LIST ? null : this::startMove));
+                mode == LIST ? null : () -> {
+                    App current = focusedApp();
+                    if (current != null && a.key.equals(current.key)) startMove();
+                    else Launch.toast(app, "App is no longer selected");
+                }));
         return true;
     }
 
