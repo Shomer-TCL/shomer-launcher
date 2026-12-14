@@ -285,6 +285,25 @@ public class M3Test {
     }
 
     @Test
+    public void alerts_verticalRoundTripsReturnToTheSameQuickTile() {
+        AlertsScreen s = openAlerts();
+        key(RIGHT);
+        key(RIGHT);
+        View tile = s.tiles.get(2);
+        assertSame(tile, focus());
+
+        key(DOWN);
+        assertSame(s.bright, focus());
+        key(UP);
+        assertSame(tile, focus());
+
+        key(UP); // wrap to the bottom of the alerts column
+        assertSame(s.last, focus());
+        key(DOWN);
+        assertSame(tile, focus());
+    }
+
+    @Test
     public void alerts_openWithoutAnIntentOrLaunchableAppExplainsTheFailure() {
         NotifListener.fake = List.of(Fixture.notif("com.example.backgroundonly", 50,
                 "Background alert", "No launch target", 1));

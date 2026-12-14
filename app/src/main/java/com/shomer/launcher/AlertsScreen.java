@@ -49,6 +49,7 @@ final class AlertsScreen extends Screen {
 
     /** The D-pad stops, in walk order; tests read them. */
     final List<View> tiles = new ArrayList<>();
+    private int lastTile;
     View bright;
     final List<View> alerts = new ArrayList<>();
     /** Clear all, or the "turn on alerts" row when access is missing; null when there is neither. */
@@ -618,12 +619,13 @@ final class AlertsScreen extends Screen {
         if (code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return false;
         int d = code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
         List<View> col = column();
+        if (ti >= 0) lastTile = ti;
         int i = ti >= 0 ? 0 : col.indexOf(f);
         if (i < 0) i = 0;
         int n = (i + d + col.size()) % col.size();
         View to = col.get(n);
         if (n == 0) {
-            to = tiles.get(Math.max(0, ti));
+            to = tiles.get(lastTile);
             scroll.smoothScrollTo(0, 0);
         }
         Screen.focus(to);
