@@ -35,6 +35,11 @@ abstract class Screen {
     /** A D-pad press (or repeat); true when handled. Unhandled moves go to Android's focus search. */
     boolean move(int keyCode, KeyEvent e) { return false; }
 
+    /** The delayed OK action may act only on the target held on its down event. */
+    Object releaseTarget(int keyCode) {
+        return HomeActivity.isOk(keyCode) && view != null ? view.findFocus() : null;
+    }
+
     void ok() {}
     boolean okHold() { return false; }
     void softLeft() {}

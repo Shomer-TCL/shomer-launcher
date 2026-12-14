@@ -515,12 +515,26 @@ final class AppsScreen extends Screen implements Model.Listener {
     }
 
     @Override
+    Object releaseTarget(int keyCode) {
+        if (!HomeActivity.isOk(keyCode)) return super.releaseTarget(keyCode);
+        App a = focusedApp();
+        if (a == null) return null;
+        // A rebuilt badge keeps the same Open target. A Move also owns its slot.
+        return moving() ? "move:" + mode + ":" + index + ":" + a.key : "open:" + mode + ":" + a.key;
+    }
+
+    @Override
     public void changed() {
+        Object previous = releaseTarget(KeyEvent.KEYCODE_DPAD_CENTER);
         if (moving()) { // the apps changed under a move: drop the move, keep the focus on that app
             cancelMove();
         }
         String keep = index >= 0 && index < shown.size() ? shown.get(index).key : null;
         load(keep);
+        if (!java.util.Objects.equals(previous, releaseTarget(KeyEvent.KEYCODE_DPAD_CENTER))) {
+            // Also reject an old OK if its app comes back before release.
+            app.invalidateOk(this);
+        }
     }
 
     @Override

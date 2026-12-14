@@ -9,7 +9,6 @@ import android.content.IntentFilter;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.SparseBooleanArray;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -46,8 +45,7 @@ public class HomeActivity extends Activity {
     Model model;
     Prefs prefs;
 
-    private final SparseBooleanArray downSeen = new SparseBooleanArray();
-    private final SparseBooleanArray holdDone = new SparseBooleanArray();
+    private final KeyReleases releases = new KeyReleases();
     private boolean bluetoothReceiverRegistered;
     private final BroadcastReceiver bluetoothChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -143,7 +141,14 @@ public class HomeActivity extends Activity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        if (!hasFocus) releases.clear();
+        super.onWindowFocusChanged(hasFocus);
+    }
+
+    @Override
     protected void onStop() {
+        releases.clear();
         for (Screen screen : stack) {
             if (screen instanceof AlertsScreen) ((AlertsScreen) screen).pauseBluetooth();
         }
@@ -226,6 +231,7 @@ public class HomeActivity extends Activity {
     }
 
     private void show(Screen s, View focus) {
+        releases.clear(); // opening and closing a sheet still interrupts a held key
         content.removeAllViews();
         // An overlay keeps every screen below it down to the last full screen visible (dimmed by itself).
         int from = stack.size() - 1;
@@ -316,12 +322,17 @@ public class HomeActivity extends Activity {
                 || code == KeyEvent.KEYCODE_CALL || code == KeyEvent.KEYCODE_ENDCALL || digitOf(code) >= 0;
     }
 
+    void invalidateOk(Screen screen) {
+        releases.invalidate(screen, HomeActivity::isOk);
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         Screen s = top();
         if (s == null) return super.dispatchKeyEvent(e);
         int code = e.getKeyCode();
         if (s.key(e)) {
+            releases.discard(code, e.getDeviceId(), e.getDownTime());
             after();
             return true;
         }
@@ -336,21 +347,24 @@ public class HomeActivity extends Activity {
             return true;
         }
         if (!releaseKey(code)) return super.dispatchKeyEvent(e);
+        int device = e.getDeviceId();
+        long downTime = e.getDownTime();
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (e.getRepeatCount() == 0) {
-                downSeen.put(code, true);
-                holdDone.put(code, false);
-            } else if ((e.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0 && downSeen.get(code) && !holdDone.get(code)) {
-                holdDone.put(code, hold(s, code));
-                after();
+            if (e.isCanceled()) {
+                releases.discard(code, device, downTime);
+            } else if (e.getRepeatCount() == 0) {
+                releases.down(code, device, downTime, s, s.releaseTarget(code));
+            } else if (e.isLongPress()) {
+                KeyReleases.Press pending = releases.longPress(code, device, downTime, s, s.releaseTarget(code));
+                if (pending != null) {
+                    pending.handledHold(hold(s, code));
+                    after();
+                }
             }
             return true;
         }
         if (e.getAction() == KeyEvent.ACTION_UP) {
-            boolean act = downSeen.get(code) && !holdDone.get(code) && !e.isCanceled();
-            downSeen.put(code, false);
-            holdDone.put(code, false);
-            if (act) press(s, code);
+            if (releases.up(code, device, downTime, s, s.releaseTarget(code), e.isCanceled())) press(s, code);
             after();
         }
         return true;

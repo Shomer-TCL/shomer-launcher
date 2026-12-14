@@ -259,6 +259,55 @@ public class AppsTest {
     }
 
     @Test
+    public void okHeldAcrossPackageRemovalNeverLaunchesTheFallbackApp() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App gone = s.focusedApp();
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        a.model.apps.remove(gone.key);
+        a.model.notifyChanged();
+        assertTrue(!gone.key.equals(s.focusedApp().key));
+        assertFocusOnIndex(s);
+
+        a.dispatchKeyEvent(new KeyEvent(t, t + 50, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull("fresh OK still opens the focused app", shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
+    public void okHeldAcrossSameComponentRebuildStillOpensIt() {
+        AppsScreen s = open(AppsScreen.GRID);
+        String wanted = s.focusedApp().key;
+        View before = Fixture.focused(a);
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        a.model.notifyChanged(); // badge repaint, same component
+        assertEquals(wanted, s.focusedApp().key);
+        assertTrue(before != Fixture.focused(a));
+        assertFocusOnIndex(s);
+
+        a.dispatchKeyEvent(new KeyEvent(t, t + 50, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        Intent launch = shadowOf(a).getNextStartedActivity();
+        assertNotNull(launch);
+        assertEquals(wanted, launch.getComponent().flattenToShortString());
+    }
+
+    @Test
+    public void staleBackReleaseDoesNotCloseAReplacementScreen() {
+        open(AppsScreen.GRID);
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0));
+        AppsScreen next = new AppsScreen(AppsScreen.BIG);
+        a.replace(next);
+        a.dispatchKeyEvent(new KeyEvent(t, t + 50, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
+        assertSame(next, a.top());
+        assertFocusOnIndex(next);
+        Fixture.key(a, KeyEvent.KEYCODE_BACK);
+        assertTrue(a.top() instanceof HomeScreen);
+    }
+
+    @Test
     public void shots() throws Exception {
         AppsScreen s = open(AppsScreen.GRID);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
