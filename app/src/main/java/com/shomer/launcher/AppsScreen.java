@@ -527,8 +527,19 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     public void changed() {
         Object previous = releaseTarget(KeyEvent.KEYCODE_DPAD_CENTER);
-        if (moving()) { // the apps changed under a move: drop the move, keep the focus on that app
-            cancelMove();
+        if (moving()) {
+            List<App> live = app.model.pages();
+            boolean sameLayout = live.size() == base.size();
+            for (int i = 0; sameLayout && i < live.size(); i++) {
+                sameLayout = live.get(i).key.equals(base.get(i).key);
+            }
+            if (sameLayout) {
+                // A badge/label refresh is not a grid change. Repaint without dropping the move.
+                base = live;
+                moveTo(index);
+                return;
+            }
+            cancelMove(); // app availability or order changed; don't place against a stale grid
         }
         String keep = index >= 0 && index < shown.size() ? shown.get(index).key : null;
         load(keep);

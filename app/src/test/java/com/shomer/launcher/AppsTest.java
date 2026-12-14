@@ -276,6 +276,33 @@ public class AppsTest {
     }
 
     @Test
+    public void incomingBadgeKeepsTheMovePreviewAndPlaceDoesNotOpenTheApp() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App movingApp = s.focusedApp();
+        Fixture.hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER); // Move
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        int destination = s.index;
+        assertTrue(s.moving());
+        assertEquals(movingApp.key, s.focusedApp().key);
+
+        int oldBadge = movingApp.badge;
+        NotifListener.fake.add(Fixture.notif(movingApp.pkg, 80, "Synthetic update", "", 1));
+        a.model.badges();
+        assertEquals(oldBadge + 1, movingApp.badge);
+        assertTrue(s.moving());
+        assertEquals(destination, s.index);
+        assertEquals(movingApp.key, s.focusedApp().key);
+        assertFocusOnIndex(s);
+        assertEquals("Place", a.softKeyLabels()[1]);
+
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(!s.moving());
+        assertEquals(movingApp.key, a.model.pages().get(destination).key);
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
     public void okHeldAcrossSameComponentRebuildStillOpensIt() {
         AppsScreen s = open(AppsScreen.GRID);
         String wanted = s.focusedApp().key;
