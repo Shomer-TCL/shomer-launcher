@@ -162,6 +162,33 @@ public class M3Test {
     }
 
     @Test
+    public void apps_singlePageMoveDoesNotAdvertiseDeadPageKeys() {
+        List<App> available = a.model.pages();
+        assertTrue(available.size() > 3);
+        for (App item : available.subList(3, available.size())) a.model.arrange.hide(item.key);
+        a.model.save();
+        a.prefs.putInt(AppsScreen.VIEW_KEY, AppsScreen.GRID);
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        AppsScreen grid = (AppsScreen) a.top();
+        assertTrue(grid.shown.size() > 1 && grid.shown.size() <= grid.perPage());
+        Fixture.hold(a, OK);
+        OptionsSheet options = (OptionsSheet) a.top();
+        assertEquals("Move", options.rows.get(0).text);
+        key(OK);
+        assertTrue(grid.moving());
+        assertArrayEquals(new String[]{"", "Place", ""}, a.softKeyLabels());
+
+        int slot = grid.index;
+        key(KeyEvent.KEYCODE_SOFT_LEFT);
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertEquals(slot, grid.index);
+        key(RIGHT);
+        assertEquals(slot + 1, grid.index);
+        key(OK);
+        assertFalse(grid.moving());
+    }
+
+    @Test
     public void apps_optionsPinHideAndMove() {
         a.prefs.putInt(AppsScreen.VIEW_KEY, AppsScreen.GRID);
         key(KeyEvent.KEYCODE_SOFT_RIGHT);

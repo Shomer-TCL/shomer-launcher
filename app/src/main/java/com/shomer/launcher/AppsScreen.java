@@ -298,7 +298,7 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     String[] keys() {
         int pages = GridNav.pages(shown.size(), perPage());
-        if (moving()) return new String[]{"Prev", "Place", "Next"};
+        if (moving()) return new String[]{pages > 1 ? "Prev" : "", "Place", pages > 1 ? "Next" : ""};
         String open = shown.isEmpty() ? "" : "Open";
         if (mode == LIST) return new String[]{"Home", open, filter.isEmpty() ? "" : "Clear"};
         return new String[]{page == 0 ? "Home" : "Prev", open, pages > 1 ? "Next" : ""};
