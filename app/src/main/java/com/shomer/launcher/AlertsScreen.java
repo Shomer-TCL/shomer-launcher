@@ -544,7 +544,8 @@ final class AlertsScreen extends Screen {
             app.home();
         } else {
             App a = app.model.byPkg(s.getPackageName());
-            if (a != null && Launch.app(app, a)) app.home();
+            if (a == null) Launch.toast(app, "This alert can’t be opened");
+            else if (Launch.app(app, a)) app.home();
         }
     }
 

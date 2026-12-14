@@ -285,6 +285,24 @@ public class M3Test {
     }
 
     @Test
+    public void alerts_openWithoutAnIntentOrLaunchableAppExplainsTheFailure() {
+        NotifListener.fake = List.of(Fixture.notif("com.example.backgroundonly", 50,
+                "Background alert", "No launch target", 1));
+        AlertsScreen s = openAlerts();
+        assertEquals(1, s.alerts.size());
+        key(DOWN);
+        key(DOWN);
+        assertSame(s.alerts.get(0), focus());
+
+        key(OK);
+        assertEquals("This alert can’t be opened",
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertSame(s, a.top());
+        assertSame(s.alerts.get(0), focus());
+        assertEquals(null, started());
+    }
+
+    @Test
     public void alerts_okRunsTheContentIntent_andGoesHome() {
         Intent target = new Intent("com.shomer.test.OPEN").setPackage(AppRules.MESSAGES);
         PendingIntent pi = PendingIntent.getActivity(ctx(), 7, target, PendingIntent.FLAG_IMMUTABLE);
