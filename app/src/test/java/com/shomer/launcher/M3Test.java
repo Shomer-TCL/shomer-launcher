@@ -121,6 +121,17 @@ public class M3Test {
     }
 
     @Test
+    public void renameBackRemovesAnEntireSupplementaryCharacter() {
+        String[] saved = new String[1];
+        TextEntry t = new TextEntry("Rename", "Maps \uD83D\uDCCD", "Save", value -> saved[0] = value);
+        a.open(t);
+        key(KeyEvent.KEYCODE_BACK);
+        assertEquals("Maps ", t.value());
+        key(OK);
+        assertEquals("Maps ", saved[0]);
+    }
+
+    @Test
     public void options_renameThroughTheKeypad() {
         Fixture.hold(a, OK); // Messages
         OptionsSheet o = (OptionsSheet) a.top();

@@ -178,7 +178,8 @@ final class TextEntry extends Screen {
         if (text.length() == 0) return false; // empty: Back cancels
         pending = -1;
         view.removeCallbacks(commitLater);
-        text.setLength(text.length() - 1);
+        // Pre-filled app labels can end in a supplementary Unicode character.
+        text.setLength(Character.offsetByCodePoints(text, text.length(), -1));
         draw();
         return true;
     }
