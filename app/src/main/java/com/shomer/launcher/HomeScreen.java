@@ -351,7 +351,8 @@ final class HomeScreen extends Screen implements Model.Listener {
     @Override
     String[] keys() {
         if (moving >= 0) return new String[]{"Cancel", "Place", ""};
-        return new String[]{"Alerts", "Open", "Apps"};
+        String center = dockItems.isEmpty() && card.getVisibility() != View.VISIBLE ? "" : "Open";
+        return new String[]{"Alerts", center, "Apps"};
     }
 
     private int lastDock = 1;

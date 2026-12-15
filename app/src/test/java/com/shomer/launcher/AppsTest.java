@@ -250,10 +250,62 @@ public class AppsTest {
     }
 
     @Test
+    public void emptyGridAndBigHaveAKeypadStopAndRecoverWhenAppsReturn() {
+        for (int mode : new int[]{AppsScreen.GRID, AppsScreen.BIG}) {
+            AppsScreen s = open(mode);
+            var saved = new java.util.LinkedHashMap<>(a.model.apps);
+            try {
+                a.model.apps.clear();
+                a.model.notifyChanged();
+                Fixture.idle();
+
+                assertEquals("No apps available", s.emptyMessage.getText().toString());
+                assertSame(s.emptyMessage, Fixture.focused(a));
+                assertTrue(s.items.isEmpty());
+                assertArrayEquals(new String[]{"Home", "", ""}, a.softKeyLabels());
+                Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
+                assertSame(s.emptyMessage, Fixture.focused(a));
+                Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+                assertEquals(null, shadowOf(a).getNextStartedActivity());
+            } finally {
+                a.model.apps.putAll(saved);
+                a.model.notifyChanged();
+                Fixture.idle();
+            }
+            assertEquals(null, s.emptyMessage);
+            assertFocusOnIndex(s);
+        }
+    }
+
+    @Test
+    public void emptyUnfilteredListKeepsItsFilterFocusAndExplainsTheEmptyState() {
+        AppsScreen s = open(AppsScreen.LIST);
+        var saved = new java.util.LinkedHashMap<>(a.model.apps);
+        try {
+            a.model.apps.clear();
+            a.model.notifyChanged();
+            Fixture.idle();
+
+            assertSame(s.filterBar, Fixture.focused(a));
+            assertEquals("No apps available", s.emptyMessage.getText().toString());
+            assertTrue(!s.emptyMessage.isFocusable());
+            assertEquals("No apps available", s.filterBar.getContentDescription());
+        } finally {
+            a.model.apps.putAll(saved);
+            a.model.notifyChanged();
+            Fixture.idle();
+        }
+        assertEquals(null, s.emptyMessage);
+        assertFocusOnIndex(s);
+    }
+
+    @Test
     public void list_noMatch_focusStaysOnTheFilterBar() {
         AppsScreen s = open(AppsScreen.LIST);
         for (int i = 0; i < 5; i++) Fixture.key(a, KeyEvent.KEYCODE_9);
         assertEquals(0, s.shown.size());
+        assertEquals("No matching apps", s.emptyMessage.getText().toString());
+        assertEquals("No matching apps, 99999", s.filterBar.getContentDescription());
         assertSame(s.filterBar, Fixture.focused(a));
         for (int d : DIRS) {
             Fixture.key(a, d);
@@ -265,6 +317,11 @@ public class AppsTest {
         Fixture.key(a, KeyEvent.KEYCODE_BACK);
         assertEquals(4, s.filter.length());
         assertEquals(0, a.focusRescues);
+        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertEquals("", s.filter);
+        assertEquals(null, s.emptyMessage);
+        assertFocusOnIndex(s);
     }
 
     @Test

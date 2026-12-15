@@ -84,6 +84,29 @@ public class M3Test {
     // ---- Home keypad -------------------------------------------------------------------------------------------
 
     @Test
+    public void emptyHomeWithoutACardDoesNotAdvertiseOpen() {
+        HomeScreen home = (HomeScreen) a.top();
+        a.prefs.putInt(HomeScreen.CARD_KEY, 1);
+        home.tick();
+        var saved = new java.util.LinkedHashMap<>(a.model.apps);
+        try {
+            a.model.apps.clear();
+            a.model.notifyChanged();
+            Fixture.idle();
+
+            assertNull(home.first());
+            assertArrayEquals(new String[]{"Alerts", "", "Apps"}, a.softKeyLabels());
+            key(OK);
+            assertNull(started());
+        } finally {
+            a.model.apps.putAll(saved);
+            a.model.notifyChanged();
+            Fixture.idle();
+        }
+        assertArrayEquals(new String[]{"Alerts", "Open", "Apps"}, a.softKeyLabels());
+    }
+
+    @Test
     public void home_digitsStarAndPoundOpenTheDialerWithThatKey() {
         int[] codes = {KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_POUND};
         String[] want = {"5", "0", "*", "#"};

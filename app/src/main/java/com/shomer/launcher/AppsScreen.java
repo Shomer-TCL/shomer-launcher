@@ -48,6 +48,7 @@ final class AppsScreen extends Screen implements Model.Listener {
     TextView title, meta, filterText;
     LinearLayout dots, body;
     View filterBar, cursor;
+    TextView emptyMessage;
 
     /** Move mode (mockup 7): the slot the app came from, or -1; `base` is the order before the move. */
     int moveFrom = -1;
@@ -141,14 +142,24 @@ final class AppsScreen extends Screen implements Model.Listener {
         filterBar.setVisibility(list ? View.VISIBLE : View.GONE);
         filterText.setText(filter);
         filterText.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
-        boolean none = list && shown.isEmpty();
+        boolean empty = shown.isEmpty();
+        boolean none = list && empty;
+        String emptyLabel = filter.isEmpty() ? "No apps available" : "No matching apps";
+        filterBar.setContentDescription(none ? RenderedRow.describe(emptyLabel, filter) : null);
         filterBar.setFocusable(none);
         filterBar.setFocusableInTouchMode(none);
 
         body.removeAllViews();
         items.clear();
         int per = perPage(), from = page * per, n = GridNav.onPage(shown.size(), per, page);
-        if (list) {
+        emptyMessage = null;
+        if (empty) {
+            emptyMessage = Look.text(app, emptyLabel, 13, 400, Look.DIM);
+            emptyMessage.setGravity(Gravity.CENTER);
+            emptyMessage.setPadding(Look.px(8), Look.px(10), Look.px(8), Look.px(10));
+            if (!list) Look.stop(emptyMessage, null, 10);
+            body.addView(emptyMessage, new LinearLayout.LayoutParams(-1, -2));
+        } else if (list) {
             for (int i = 0; i < n; i++) body.addView(row(shown.get(from + i)), rowParams());
         } else {
             body.setPadding(Look.px(8), 0, Look.px(8), 0);
@@ -168,10 +179,12 @@ final class AppsScreen extends Screen implements Model.Listener {
                 body.addView(line, lp);
             }
         }
-        if (list) body.setPadding(0, 0, 0, 0);
+        if (list || empty) body.setPadding(0, 0, 0, 0);
 
         int pages = GridNav.pages(shown.size(), per);
-        if (list) {
+        if (empty) {
+            meta.setText(list ? "List" : "");
+        } else if (list) {
             meta.setText(filter.isEmpty() ? "List · " + (page + 1) + " of " + pages
                     : "List · " + shown.size() + " match");
         } else {
@@ -287,7 +300,7 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     View first() {
         if (index >= 0 && !items.isEmpty()) return items.get(Math.min(index - page * perPage(), items.size() - 1));
-        return filterBar.isFocusable() ? filterBar : null;
+        return filterBar.isFocusable() ? filterBar : emptyMessage;
     }
 
     @Override
