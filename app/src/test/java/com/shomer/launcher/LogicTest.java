@@ -91,6 +91,9 @@ public class LogicTest {
         assertEquals(8, m[0]);
         assertEquals(null, T9.match("Clock", "22"));
         assertEquals(null, T9.match("Ab Cd", "2223")); // never across words
+        assertEquals(null, T9.match("Ab\tCd", "2223"));
+        assertEquals(null, T9.match("Ab\u00a0Cd", "2223"));
+        assertEquals(null, T9.match("Ab\u05d0Cd", "2223"));
         List<App> apps = new ArrayList<>();
         for (String n : new String[]{"Camera", "Phone", "Calendar", "My Calc", "Calculator", "Clock"}) apps.add(app(n));
         List<String> got = new ArrayList<>();

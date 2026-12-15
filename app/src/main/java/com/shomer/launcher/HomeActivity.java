@@ -47,6 +47,7 @@ public class HomeActivity extends Activity {
 
     private final KeyReleases releases = new KeyReleases();
     private boolean bluetoothReceiverRegistered;
+    private boolean resumeScreen;
     private final BroadcastReceiver bluetoothChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) refreshBluetoothTiles();
@@ -115,6 +116,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onDestroy() {
         model.stop();
+        for (int i = stack.size() - 1; i >= 0; i--) stack.get(i).closed();
         super.onDestroy();
     }
 
@@ -149,6 +151,9 @@ public class HomeActivity extends Activity {
     @Override
     protected void onStop() {
         releases.clear();
+        Screen screenOnTop = top();
+        if (screenOnTop != null) screenOnTop.hidden();
+        resumeScreen = true;
         for (Screen screen : stack) {
             if (screen instanceof AlertsScreen) ((AlertsScreen) screen).pauseBluetooth();
         }
@@ -163,6 +168,11 @@ public class HomeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         model.refresh();
+        if (resumeScreen) {
+            resumeScreen = false;
+            Screen screen = top();
+            if (screen != null) screen.shown();
+        }
         refreshBluetoothTiles();
     }
 

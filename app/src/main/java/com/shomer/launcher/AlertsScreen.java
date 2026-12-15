@@ -293,6 +293,7 @@ final class AlertsScreen extends Screen {
                 break;
             case VIBRATE:
                 AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+                if (am == null) { Launch.toast(a, "Sound controls aren’t available"); break; }
                 try {
                     am.setRingerMode(on[VIBRATE] ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_VIBRATE);
                     on[VIBRATE] = am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
@@ -306,9 +307,15 @@ final class AlertsScreen extends Screen {
                     Launch.settingsPage(a, "android.settings.ZEN_MODE_SETTINGS"); // Shomer Settings' Do not disturb
                     return;
                 }
-                nm.setInterruptionFilter(on[DND] ? NotificationManager.INTERRUPTION_FILTER_ALL
-                        : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
-                on[DND] = !on[DND];
+                try {
+                    boolean wasOn = nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+                    nm.setInterruptionFilter(wasOn ? NotificationManager.INTERRUPTION_FILTER_ALL
+                            : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                    on[DND] = nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+                } catch (SecurityException denied) {
+                    Launch.settingsPage(a, "android.settings.ZEN_MODE_SETTINGS");
+                    return;
+                }
                 break;
         }
         paintTiles();
@@ -336,7 +343,7 @@ final class AlertsScreen extends Screen {
     float brightness() {
         try {
             return Settings.System.getInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f;
-        } catch (Settings.SettingNotFoundException e) {
+        } catch (Settings.SettingNotFoundException | SecurityException e) {
             return 0.5f;
         }
     }
@@ -349,11 +356,17 @@ final class AlertsScreen extends Screen {
         }
         int now = Math.round(brightness() * 255);
         int next = Math.max(5, Math.min(255, now + dir * 26));
-        Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
-                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-        Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, next);
-        bar.level = next / 255f;
+        boolean written;
+        try {
+            written = Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                    && Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, next);
+        } catch (SecurityException denied) {
+            written = false;
+        }
+        bar.level = brightness();
         bar.invalidate();
+        if (!written) Launch.toast(app, "Couldn’t change brightness");
     }
 
     /** The brightness track of the mockup: a thin bar, a pale fill and a white knob. */

@@ -49,4 +49,28 @@ public class LayoutPersistenceTest {
         layout.sync(List.of(saved, fresh), Map.of());
         assertEquals(List.of(saved, fresh), layout.pages(List.of(saved, fresh)));
     }
+    @Test
+    public void dockPreviewDoesNotMutateSavedOrderUntilPlace() {
+        List<String> dock = new ArrayList<>(List.of("phone", "absent", "messages", "contacts"));
+        List<String> shown = List.of("phone", "messages", "contacts");
+        Arrange.DockPreview preview = new Arrange.DockPreview(dock, shown, "messages");
+        preview.step(1);
+        assertEquals(List.of("phone", "contacts", "messages"), preview.shown());
+        assertEquals(List.of("phone", "absent", "messages", "contacts"), dock);
+        assertTrue(preview.place(dock, shown));
+        assertEquals(List.of("phone", "absent", "contacts", "messages"), dock);
+    }
+
+    @Test
+    public void dockPreviewRejectsReplacementAndDoesNotUndoOtherLayoutChanges() {
+        List<String> dock = new ArrayList<>(List.of("phone", "messages", "contacts"));
+        List<String> shown = List.copyOf(dock);
+        Arrange.DockPreview preview = new Arrange.DockPreview(dock, shown, "messages");
+        preview.step(-1);
+        assertFalse(preview.place(dock, List.of("phone", "contacts")));
+        assertEquals(shown, dock);
+        dock.set(2, "calendar");
+        assertFalse(preview.place(dock, List.copyOf(dock)));
+        assertEquals(List.of("phone", "messages", "calendar"), dock);
+    }
 }

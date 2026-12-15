@@ -51,7 +51,9 @@ final class T9 {
             if (j >= name.length()) return 0;
             char d = digit(name.charAt(j));
             if (d == 0) {
-                if (name.charAt(j) == ' ') return 0; // a match stays within one word
+                char ch = name.charAt(j);
+                // Skip punctuation within a word, not whitespace or unsupported letters.
+                if (Character.isWhitespace(ch) || Character.isSpaceChar(ch) || Character.isLetterOrDigit(ch)) return 0;
                 j++;
                 continue;
             }

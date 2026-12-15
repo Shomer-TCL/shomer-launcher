@@ -121,6 +121,71 @@ public class M3Test {
     }
 
     @Test
+    public void homeMovePreviewSurvivesRefreshWithoutSavingUntilPlace() {
+        HomeScreen home = (HomeScreen) a.top();
+        List<String> before = new ArrayList<>(a.model.arrange.dock);
+        Fixture.hold(a, OK);
+        key(OK);
+        key(RIGHT);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(2).pkg);
+        assertEquals(before, a.model.arrange.dock);
+
+        // Package/resume refresh saves the durable layout before notifying screens.
+        a.model.refresh();
+        Arrange persisted = new Arrange();
+        a.prefs.load(persisted);
+        assertEquals(before, persisted.dock);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(2).pkg);
+        assertSame(home.dockItems.get(2), focus());
+
+        key(KeyEvent.KEYCODE_BACK);
+        assertEquals(before, a.model.arrange.dock);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+    }
+
+    @Test
+    public void homeRefreshKeepsSameDockAppWhenAnotherAppDisappears() {
+        HomeScreen home = (HomeScreen) a.top();
+        assertSame(home.dockItems.get(1), focus());
+        App phone = home.dockApps.get(0);
+        a.model.apps.remove(phone.key);
+        a.model.notifyChanged();
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(0).pkg);
+        assertSame(home.dockItems.get(0), focus());
+    }
+
+    @Test
+    public void oldHomeOptionsCannotMoveAnotherAppAfterAnUninstall() {
+        HomeScreen home = (HomeScreen) a.top();
+        Fixture.hold(a, OK); // Messages options
+        App messages = home.dockApps.get(1);
+        a.model.apps.remove(messages.key);
+        a.model.notifyChanged();
+        key(OK); // Move from the now-stale sheet
+        assertSame(home, a.top());
+        assertEquals(-1, home.moving);
+        assertTrue(a.model.arrange.dockHas(messages.key)); // transient absence is not unpin
+    }
+
+    @Test
+    public void homeCardBeforeDawnShowsSunriseInSelectedCity() {
+        Zmanim.City ny = Zmanim.CITIES[0];
+        java.util.TimeZone deviceZone = java.util.TimeZone.getDefault();
+        try {
+            // 4 a.m. Monday in New York is still Sunday in Honolulu.
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Pacific/Honolulu"));
+            long now = java.time.Instant.parse("2026-12-14T09:00:00Z").toEpochMilli();
+            NextCard card = NextCard.compute(now, ny);
+            assertEquals("Sunrise", card.title);
+            assertEquals(Zmanim.sun(ny, 2026, 12, 14, true), card.at);
+            assertTrue(card.at > now);
+        } finally {
+            java.util.TimeZone.setDefault(deviceZone);
+        }
+    }
+
+    @Test
     public void renameBackRemovesAnEntireSupplementaryCharacter() {
         String[] saved = new String[1];
         TextEntry t = new TextEntry("Rename", "Maps \uD83D\uDCCD", "Save", value -> saved[0] = value);

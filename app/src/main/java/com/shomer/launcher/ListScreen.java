@@ -235,9 +235,12 @@ abstract class ListScreen extends Screen implements Model.Listener {
             for (App a : app.model.reachable()) {
                 if (app.model.arrange.dockHas(a.key)) continue;
                 add(a, a.label, "", () -> {
-                    if (app.model.arrange.pin(a.key)) app.model.save();
-                    else Launch.toast(app, "Home is full");
-                    app.close();
+                    if (app.model.arrange.pin(a.key)) {
+                        app.model.save();
+                        app.close();
+                    } else {
+                        Launch.toast(app, "Home is full");
+                    }
                 });
             }
         }

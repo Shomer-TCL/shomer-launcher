@@ -159,6 +159,50 @@ final class Arrange {
         dock.remove(key);
     }
 
+    /**
+     * A Home move is a preview. Package callbacks save the live layout even while the preview
+     * is open, so never put the temporary order in that layout before Place.
+     */
+    static final class DockPreview {
+        private final List<String> original;
+        private final List<String> originalShown;
+        private final List<String> preview;
+        final String key;
+
+        DockPreview(List<String> dock, List<String> shown, String key) {
+            original = new ArrayList<>(dock);
+            originalShown = new ArrayList<>(shown);
+            preview = new ArrayList<>(dock);
+            this.key = key;
+        }
+
+        boolean stillMatches(List<String> dock, List<String> shown) {
+            return original.equals(dock) && originalShown.equals(shown);
+        }
+
+        List<String> shown() {
+            List<String> out = new ArrayList<>(preview);
+            out.retainAll(originalShown);
+            return out;
+        }
+
+        void step(int delta) {
+            List<String> visible = shown();
+            int from = visible.indexOf(key), to = from + delta;
+            if (from < 0 || to < 0 || to >= visible.size()) return;
+            int i = preview.indexOf(key), j = preview.indexOf(visible.get(to));
+            preview.set(i, visible.get(to));
+            preview.set(j, key);
+        }
+
+        boolean place(List<String> dock, List<String> shown) {
+            if (!stillMatches(dock, shown)) return false;
+            dock.clear();
+            dock.addAll(preview);
+            return true;
+        }
+    }
+
     /** Moves a dock app one place left (-1) or right (+1) among the dock entries. */
     void dockMove(int index, int delta) {
         int to = index + delta;

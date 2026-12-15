@@ -29,4 +29,4 @@ This lists the public package IDs and the declared minimum Android **API level**
 
 See the [final Flip 2 acceptance checklist](flip2-final-checklist.md).
 
-See also the [local verification record and work branches](docs/local-checks.md).
+See also the [local verification record and work branches](local-checks.md).
