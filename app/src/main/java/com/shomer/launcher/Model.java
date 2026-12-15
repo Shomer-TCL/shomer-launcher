@@ -37,6 +37,13 @@ final class Model {
     private final List<Listener> listeners = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean started;
+    private final Runnable refreshPackages = () -> {
+        if (started) refresh();
+    };
+    private final Runnable refreshAlerts = () -> {
+        if (started) alertsChanged();
+    };
+    private final Runnable notificationChanges = () -> main.post(refreshAlerts);
 
     Model(Context c, Prefs prefs) {
         this.c = c;
@@ -61,7 +68,7 @@ final class Model {
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            refresh();
+            if (started) refresh();
         }
     };
 
@@ -76,7 +83,7 @@ final class Model {
     };
 
     private void post() {
-        main.post(this::refresh);
+        if (started) main.post(refreshPackages);
     }
 
     void start() {
@@ -91,17 +98,18 @@ final class Model {
         c.registerReceiver(packages, f);
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.registerCallback(launcherCb, main); } catch (RuntimeException ignored) {}
-        NotifListener.onChange = () -> main.post(this::alertsChanged);
+        NotifListener.onChange = notificationChanges;
         NotifListener.rebind(c);
     }
 
     void stop() {
         if (!started) return;
         started = false;
+        main.removeCallbacksAndMessages(null);
         try { c.unregisterReceiver(packages); } catch (IllegalArgumentException ignored) {}
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.unregisterCallback(launcherCb); } catch (RuntimeException ignored) {}
-        NotifListener.onChange = null;
+        if (NotifListener.onChange == notificationChanges) NotifListener.onChange = null;
     }
 
     void refresh() {

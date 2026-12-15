@@ -21,7 +21,7 @@ import java.util.List;
  */
 public class NotifListener extends NotificationListenerService {
     static volatile NotifListener live;
-    static Runnable onChange;
+    static volatile Runnable onChange;
     /** Tests only: stands in for the live notification list when set. */
     static List<StatusBarNotification> fake;
 

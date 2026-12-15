@@ -37,6 +37,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowCameraCharacteristics;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -86,6 +87,49 @@ public class M3Test {
     }
 
     // ---- Home keypad -------------------------------------------------------------------------------------------
+
+    @Test
+    public void stoppedModelDropsQueuedPackageAndAlertUpdates() {
+        Model model = a.model;
+        int[] packageRefreshes = {0};
+        int[] alertRefreshes = {0};
+        model.listen(() -> packageRefreshes[0]++);
+        model.watchAlerts(() -> alertRefreshes[0]++);
+        Runnable retainedNotificationCallback = NotifListener.onChange;
+        assertNotNull(retainedNotificationCallback);
+
+        ReflectionHelpers.callInstanceMethod(model, "post");
+        retainedNotificationCallback.run();
+        Fixture.idle();
+        assertTrue(packageRefreshes[0] > 0);
+        assertEquals(1, alertRefreshes[0]);
+
+        packageRefreshes[0] = 0;
+        alertRefreshes[0] = 0;
+        ReflectionHelpers.callInstanceMethod(model, "post");
+        retainedNotificationCallback.run();
+        model.stop();
+
+        a.prefs.putString("order", "synthetic/saved");
+        retainedNotificationCallback.run();
+        ReflectionHelpers.callInstanceMethod(model, "post");
+        Fixture.idle();
+        assertEquals(0, packageRefreshes[0]);
+        assertEquals(0, alertRefreshes[0]);
+        assertEquals("synthetic/saved", a.prefs.getString("order", ""));
+    }
+
+    @Test
+    public void oldModelStopDoesNotClearASuccessorNotificationCallback() {
+        Runnable successor = () -> {};
+        NotifListener.onChange = successor;
+        try {
+            a.model.stop();
+            assertSame(successor, NotifListener.onChange);
+        } finally {
+            if (NotifListener.onChange == successor) NotifListener.onChange = null;
+        }
+    }
 
     @Test
     public void emptyHomeWithoutACardDoesNotAdvertiseOpen() {
