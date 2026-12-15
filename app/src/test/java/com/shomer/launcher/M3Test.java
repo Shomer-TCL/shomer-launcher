@@ -21,6 +21,8 @@ import android.os.Process;
 import android.service.notification.StatusBarNotification;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -29,16 +31,19 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 
 /** Milestone 3: the keypad on Home, options and move, Alerts (real notifications), Settings and its lists. */
 @RunWith(RobolectricTestRunner.class)
 @Config(qualifiers = "w240dp-h320dp-mdpi")
 public class M3Test {
     HomeActivity a;
+    ActivityController<HomeActivity> controller;
     static final int UP = KeyEvent.KEYCODE_DPAD_UP, DOWN = KeyEvent.KEYCODE_DPAD_DOWN,
             LEFT = KeyEvent.KEYCODE_DPAD_LEFT, RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT, OK = KeyEvent.KEYCODE_DPAD_CENTER;
 
@@ -47,7 +52,8 @@ public class M3Test {
         Fixture.installAll();
         Fixture.mockupScene();
         NotifListener.fakeAccess = true;
-        a = Fixture.start().get();
+        controller = Fixture.start();
+        a = controller.get();
     }
 
     @After
@@ -714,6 +720,48 @@ public class M3Test {
         assertEquals("kept", a.prefs.getString("review-synthetic-sentinel", ""));
         assertTrue(a.prefs.getBool(SettingsScreen.SOFT_KEYS, false));
         assertSame(s, a.top());
+    }
+
+    @Test
+    public void leavingTheLauncherCancelsAnArmedReset() {
+        SettingsScreen settings = openSettings();
+        a.prefs.putString("review-synthetic-sentinel", "kept");
+        key(UP);
+        assertEquals("Reset Home", settings.focused().label);
+        key(OK);
+        assertTrue(settings.resetArmed);
+
+        controller.pause().stop().start().resume();
+        Fixture.idle();
+
+        assertSame(settings, a.top());
+        assertFalse(settings.resetArmed);
+        assertEquals("Reset Home", settings.focused().label);
+        key(OK);
+        assertTrue(settings.resetArmed);
+        assertEquals("kept", a.prefs.getString("review-synthetic-sentinel", ""));
+    }
+
+    @Test
+    public void alertsRefreshUpdatesCivilAndHebrewHeadersAcrossSyntheticMidnight() {
+        TimeZone previous = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            AlertsScreen alerts = openAlerts();
+            LinearLayout header = (LinearLayout) ((LinearLayout) alerts.view).getChildAt(0);
+            TextView civil = (TextView) header.getChildAt(0);
+            TextView hebrew = (TextView) header.getChildAt(1);
+
+            alerts.refreshHeader(java.time.Instant.parse("2026-12-02T23:59:00Z").toEpochMilli());
+            assertEquals("Wed, Dec 2", civil.getText().toString());
+            String yesterday = hebrew.getText().toString();
+
+            alerts.refreshHeader(java.time.Instant.parse("2026-12-03T00:00:00Z").toEpochMilli());
+            assertEquals("Thu, Dec 3", civil.getText().toString());
+            assertFalse(yesterday.equals(hebrew.getText().toString()));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test

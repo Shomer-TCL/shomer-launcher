@@ -69,6 +69,9 @@ final class AlertsScreen extends Screen {
     private final List<TextView> tileNames = new ArrayList<>();
     private LinearLayout alertBox;
     private TextView count;
+    private TextView civilDate;
+    private TextView hebrewDate;
+    private final Runnable headerTicker = this::refreshAndPlanHeader;
     private Bar bar;
     private ScrollView scroll;
     private String torchId;
@@ -95,13 +98,12 @@ final class AlertsScreen extends Screen {
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.BOTTOM);
         top.setPadding(Look.px(12), 0, Look.px(12), Look.px(5));
-        TimeZone tz = TimeZone.getDefault();
-        SimpleDateFormat d = new SimpleDateFormat("EEE, MMM d", Locale.US);
-        d.setTimeZone(tz);
-        Date now = new Date();
-        top.addView(Look.text(c, d.format(now), 14, 600, Look.TX), new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(Look.text(c, Hebrew.english(Hebrew.of(now, tz)), 11, 400, Look.DIM));
+        civilDate = Look.text(c, "", 14, 600, Look.TX);
+        hebrewDate = Look.text(c, "", 11, 400, Look.DIM);
+        top.addView(civilDate, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(hebrewDate);
         root.addView(top);
+        refreshHeader(System.currentTimeMillis());
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -730,8 +732,27 @@ final class AlertsScreen extends Screen {
     @Override
     boolean digit(int d) { return true; }
 
+    void refreshHeader(long timeMs) {
+        TimeZone tz = TimeZone.getDefault();
+        SimpleDateFormat d = new SimpleDateFormat("EEE, MMM d", Locale.US);
+        d.setTimeZone(tz);
+        Date now = new Date(timeMs);
+        String civil = d.format(now);
+        String hebrew = Hebrew.english(Hebrew.of(now, tz));
+        if (!civil.contentEquals(civilDate.getText())) civilDate.setText(civil);
+        if (!hebrew.contentEquals(hebrewDate.getText())) hebrewDate.setText(hebrew);
+    }
+
+    private void refreshAndPlanHeader() {
+        long now = System.currentTimeMillis();
+        refreshHeader(now);
+        if (view != null) view.postDelayed(headerTicker, 60_000L - Math.floorMod(now, 60_000L) + 50L);
+    }
+
     @Override
     void shown() {
+        if (view != null) view.removeCallbacks(headerTicker);
+        refreshAndPlanHeader();
         app.model.watchAlerts(watcher);
         if (!NotifListener.hasAccess(app)) NotifListener.rebind(app);
         try {
@@ -744,6 +765,7 @@ final class AlertsScreen extends Screen {
 
     @Override
     void hidden() {
+        if (view != null) view.removeCallbacks(headerTicker);
         app.model.unwatchAlerts(watcher);
         pauseBluetooth();
         try {

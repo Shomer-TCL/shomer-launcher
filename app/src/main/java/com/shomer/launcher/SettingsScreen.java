@@ -312,4 +312,7 @@ final class SettingsScreen extends Screen {
 
     @Override
     void shown() { if (view != null) paint(); }
+
+    @Override
+    void hidden() { resetArmed = false; }
 }
