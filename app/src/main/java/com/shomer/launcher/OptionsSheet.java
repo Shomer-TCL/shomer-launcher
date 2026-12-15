@@ -39,8 +39,7 @@ final class OptionsSheet extends Sheet {
         })));
         if (ar.dockHas(a.key)) {
             if (app.model.dock().size() > 1) add(Icon.PUSH_PIN, "Remove from home", () -> {
-                ar.unpin(a.key);
-                app.model.save();
+                if (!app.model.removeFromDock(a.key)) Launch.toast(app, "That shortcut can’t be removed now");
             });
         } else {
             add(Icon.PUSH_PIN, "Pin to home", () -> {

@@ -997,6 +997,48 @@ public class M3Test {
     }
 
     @Test
+    public void staleHomeOptionsCannotRemoveTheLastAvailableShortcut() {
+        Fixture.hold(a, OK);
+        assertTrue(a.top() instanceof OptionsSheet);
+        assertStaleRemoveKeepsLastVisibleShortcut((Sheet) a.top());
+    }
+
+    @Test
+    public void staleSettingsHomeOptionsCannotRemoveTheLastAvailableShortcut() {
+        a.open(new ListScreen.Dock());
+        key(OK);
+        assertTrue(a.top() instanceof Sheet);
+        assertStaleRemoveKeepsLastVisibleShortcut((Sheet) a.top());
+    }
+
+    private void assertStaleRemoveKeepsLastVisibleShortcut(Sheet sheet) {
+        App keep = sheet.icon;
+        assertNotNull(keep);
+        int remove = rowOf(sheet, "Remove from home");
+        assertTrue(remove >= 0);
+        List<String> before = new ArrayList<>(a.model.arrange.dock);
+        Arrange savedBefore = new Arrange();
+        a.prefs.load(savedBefore);
+
+        for (App current : a.model.dock()) {
+            if (!current.key.equals(keep.key)) a.model.apps.remove(current.key);
+        }
+        a.model.notifyChanged();
+        assertEquals(List.of(keep), a.model.dock());
+        assertSame(sheet, a.top());
+
+        sheet.items.get(remove).performClick();
+        Fixture.idle();
+
+        assertEquals(List.of(keep), a.model.dock());
+        assertEquals(before, a.model.arrange.dock);
+        Arrange savedAfter = new Arrange();
+        a.prefs.load(savedAfter);
+        assertEquals(savedBefore.dock, savedAfter.dock);
+        assertNull(started());
+    }
+
+    @Test
     public void settings_homeApps_moveRemoveAndAddBack() {
         openSettings();
         for (int i = 0; i < 3; i++) key(DOWN);

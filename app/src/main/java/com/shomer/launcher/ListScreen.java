@@ -221,7 +221,9 @@ abstract class ListScreen extends Screen implements Model.Listener {
             s.meta = "Home · place " + (place + 1);
             if (place > 0) s.add(Icon.KEYBOARD_ARROW_UP, "Move up", () -> swap(a.key, d.get(place - 1).key));
             if (place < n - 1) s.add(Icon.KEYBOARD_ARROW_DOWN, "Move down", () -> swap(a.key, d.get(place + 1).key));
-            if (n > 1) s.add(Icon.CLOSE, "Remove from home", () -> { app.model.arrange.unpin(a.key); app.model.save(); });
+            if (n > 1) s.add(Icon.CLOSE, "Remove from home", () -> {
+                if (!app.model.removeFromDock(a.key)) Launch.toast(app, "That shortcut can’t be removed now");
+            });
             s.add(Icon.EDIT, "Rename", () -> app.open(new TextEntry("Rename", a.label, "Save", name -> app.model.rename(a, name))));
             app.open(s);
         }

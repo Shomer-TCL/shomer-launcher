@@ -209,6 +209,13 @@ final class Model {
         notifyChanged();
     }
 
+    boolean removeFromDock(String key) {
+        if (!apps.containsKey(key) || !arrange.dockHas(key) || dock().size() <= 1) return false;
+        arrange.unpin(key);
+        save();
+        return true;
+    }
+
     void rename(App a, String name) {
         String label = prefs.rename(a.key, name);
         App current = apps.get(a.key);
