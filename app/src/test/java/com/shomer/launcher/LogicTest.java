@@ -1,5 +1,6 @@
 package com.shomer.launcher;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -76,6 +77,17 @@ public class LogicTest {
 
     static App app(String label) {
         return new App(new android.content.ComponentName("p." + label, "p." + label + ".M"), label, 'x', 0);
+    }
+
+    @Test
+    public void t9CombiningMarksKeepCanonicalNameBoundariesAndFullHighlights() {
+        assertArrayEquals(new int[]{0, 4}, T9.match("Caf\u00e9teria", "2233"));
+        assertArrayEquals(new int[]{0, 5}, T9.match("Cafe\u0301teria", "2233"));
+        assertEquals(null, T9.match("Caf\u00e9teria", "83742"));
+        assertEquals(null, T9.match("Cafe\u0301teria", "83742"));
+        assertArrayEquals(new int[]{6, 5}, T9.match("Cafe\u0301 Teria", "83742"));
+        assertArrayEquals(new int[]{4, 5}, T9.match("Ab-\u0301Teria", "83742"));
+        assertArrayEquals(new int[]{1, 5}, T9.match("\u0301Teria", "83742"));
     }
 
     @Test

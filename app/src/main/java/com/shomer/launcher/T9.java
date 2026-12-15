@@ -36,12 +36,26 @@ final class T9 {
     static int[] match(String name, String digits) {
         if (digits == null || digits.isEmpty()) return new int[]{0, 0};
         for (int i = 0; i < name.length(); i++) {
-            boolean wordStart = i == 0 || !Character.isLetterOrDigit(name.charAt(i - 1));
-            if (!wordStart || digit(name.charAt(i)) == 0) continue;
+            if (!wordStart(name, i) || digit(name.charAt(i)) == 0) continue;
             int n = at(name, i, digits);
             if (n > 0) return new int[]{i, n};
         }
         return null;
+    }
+
+    private static boolean mark(int cp) {
+        int type = Character.getType(cp);
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK;
+    }
+
+    private static boolean wordStart(String name, int i) {
+        while (i > 0) {
+            int previous = name.codePointBefore(i);
+            if (!mark(previous)) return !Character.isLetterOrDigit(previous);
+            i -= Character.charCount(previous);
+        }
+        return true;
     }
 
     /** Chars of name used to spell digits from i (punctuation inside a word is skipped), or 0. */
@@ -60,6 +74,11 @@ final class T9 {
             if (d != digits.charAt(k)) return 0;
             j++;
             k++;
+        }
+        while (j < name.length()) {
+            int next = name.codePointAt(j);
+            if (!mark(next)) break;
+            j += Character.charCount(next);
         }
         return j - i;
     }
