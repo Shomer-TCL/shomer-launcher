@@ -409,8 +409,9 @@ final class AlertsScreen extends Screen {
         boolean hadAccess = access;
 
         access = NotifListener.hasAccess(app);
+        List<StatusBarNotification> snapshot = access ? NotifListener.snapshot() : null;
         list.clear();
-        if (access) list.addAll(NotifListener.current());
+        if (snapshot != null) list.addAll(snapshot);
         alertBox.removeAllViews();
         alerts.clear();
         last = null;
@@ -426,7 +427,7 @@ final class AlertsScreen extends Screen {
             last = plainRow(c, Icon.NOTIFICATIONS_OFF, "Alerts are off", "Turn on in Shomer Settings");
             last.setOnClickListener(v -> Launch.settings(app));
         } else if (list.isEmpty()) {
-            TextView none = Look.text(c, "No alerts", 12, 400, Look.DIM);
+            TextView none = Look.text(c, snapshot == null ? "Alerts are unavailable" : "No alerts", 12, 400, Look.DIM);
             none.setGravity(Gravity.CENTER);
             none.setPadding(0, Look.px(10), 0, Look.px(10));
             alertBox.addView(none, new LinearLayout.LayoutParams(-1, -2));

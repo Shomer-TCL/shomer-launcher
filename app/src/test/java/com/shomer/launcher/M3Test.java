@@ -646,9 +646,49 @@ public class M3Test {
         HomeScreen h = (HomeScreen) a.top();
         App messages = h.dockApps.get(1);
         assertEquals(2, messages.badge);
+        assertEquals(messages.label + ", 2 notifications", h.dockItems.get(1).getContentDescription());
         NotifListener.dismiss(NotifListener.fake.get(1).getKey());
         Fixture.idle();
         assertEquals(1, messages.badge);
+        assertEquals(messages.label + ", 1 notification", h.dockItems.get(1).getContentDescription());
+        NotifListener.fake.clear();
+        a.model.badges();
+        Fixture.idle();
+        assertEquals(0, messages.badge);
+        assertEquals(messages.label, h.dockItems.get(1).getContentDescription());
+    }
+
+    @Test
+    public void alertsDistinguishUnavailableFromSuccessfulEmptyAndRecover() {
+        List<StatusBarNotification> original = NotifListener.fake;
+        NotifListener originalLive = NotifListener.live;
+        try {
+            NotifListener.fake = null;
+            NotifListener.live = null;
+            AlertsScreen screen = openAlerts();
+            assertEquals(0, screen.alerts.size());
+            assertNull(screen.last);
+            ArrayList<View> text = new ArrayList<>();
+            screen.view.findViewsWithText(text, "Alerts are unavailable", View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, text.size());
+            text.clear();
+            screen.view.findViewsWithText(text, "No alerts", View.FIND_VIEWS_WITH_TEXT);
+            assertTrue(text.isEmpty());
+
+            NotifListener.fake = new ArrayList<>();
+            screen.reload();
+            assertEquals(0, screen.alerts.size());
+            assertNull(screen.last);
+            screen.view.findViewsWithText(text, "No alerts", View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, text.size());
+
+            NotifListener.fake = original;
+            screen.reload();
+            assertEquals(original.size(), screen.alerts.size());
+        } finally {
+            NotifListener.fake = original;
+            NotifListener.live = originalLive;
+        }
     }
 
     static StatusBarNotification sbn(String pkg, int id, Notification n, int minutesAgo) {

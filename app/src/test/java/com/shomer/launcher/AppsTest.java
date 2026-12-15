@@ -60,7 +60,7 @@ public class AppsTest {
         assertSame(s.items.get(s.index - s.page * s.perPage()), f);
         assertTrue(f.isShown());
         assertTrue(f.isFocused());
-        assertEquals(s.shown.get(s.index).label, f.getContentDescription());
+        assertEquals(s.shown.get(s.index).accessibilityLabel(), f.getContentDescription());
     }
 
     /** From every app, every D-pad key lands on an app; together they reach all of them. */
@@ -109,6 +109,19 @@ public class AppsTest {
         View badge = s.items.get(1).findViewWithTag("badge");
         assertEquals(View.VISIBLE, badge.getVisibility());
         assertEquals("4", ((TextView) badge).getText().toString());
+    }
+
+    @Test
+    public void drawerBadgeIsDescribedInGridAndListWithoutExposingAnExactCappedCount() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App email = s.shown.get(1);
+        assertEquals("Email", email.label);
+        assertEquals("Email, 4 notifications", s.items.get(1).getContentDescription());
+        Fixture.key(a, KeyEvent.KEYCODE_POUND);
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertEquals("Email, 4 notifications", s.items.get(1).getContentDescription());
+        email.badge = 100;
+        assertEquals("Email, more than 99 notifications", email.accessibilityLabel());
     }
 
     @Test

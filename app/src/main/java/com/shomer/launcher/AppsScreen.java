@@ -246,7 +246,7 @@ final class AppsScreen extends Screen implements Model.Listener {
             name.setAlpha(0.5f);
         }
         t.setOnClickListener(this::openRendered);
-        t.setContentDescription(a.label);
+        t.setContentDescription(a.accessibilityLabel());
         items.add(t);
         return t;
     }
@@ -264,7 +264,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         np.leftMargin = Look.px(10);
         r.addView(name, np);
         r.setOnClickListener(this::openRendered);
-        r.setContentDescription(a.label);
+        r.setContentDescription(a.accessibilityLabel());
         items.add(r);
         return r;
     }

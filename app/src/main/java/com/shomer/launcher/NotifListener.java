@@ -129,13 +129,20 @@ public class NotifListener extends NotificationListenerService {
 
     /** The current clearable or visible notifications, newest first; empty without access. */
     static List<StatusBarNotification> current() {
+        List<StatusBarNotification> notifications = snapshot();
+        return notifications == null ? Collections.emptyList() : notifications;
+    }
+
+    /** Null means the listener could not read the list, not that the list was empty. */
+    static List<StatusBarNotification> snapshot() {
         if (fake != null) return new ArrayList<>(fake);
         NotifListener l = live;
-        if (l == null) return Collections.emptyList();
+        if (l == null) return null;
         try {
             StatusBarNotification[] a = l.getActiveNotifications();
+            if (a == null) return null;
             List<StatusBarNotification> out = new ArrayList<>();
-            if (a != null) for (StatusBarNotification s : a) {
+            for (StatusBarNotification s : a) {
                 if (s.getNotification() == null) continue;
                 if ((s.getNotification().flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) continue;
                 out.add(s);
@@ -143,7 +150,7 @@ public class NotifListener extends NotificationListenerService {
             out.sort((x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));
             return out;
         } catch (SecurityException e) {
-            return Collections.emptyList();
+            return null;
         }
     }
 

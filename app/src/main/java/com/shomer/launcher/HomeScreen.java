@@ -200,6 +200,7 @@ final class HomeScreen extends Screen implements Model.Listener {
                 it.setScaleY(1.06f);
                 it.setTranslationY(-Look.px(3));
             }
+            it.setContentDescription(a.accessibilityLabel());
             it.setOnClickListener(v -> {
                 if (dockMove != null) return;
                 App current = app.model.apps.get(a.key);

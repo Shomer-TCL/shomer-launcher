@@ -25,6 +25,13 @@ final class App {
         this.color = color;
     }
 
+    String accessibilityLabel() {
+        if (badge <= 0) return label;
+        if (badge == 1) return label + ", 1 notification";
+        if (badge > 99) return label + ", more than 99 notifications";
+        return label + ", " + badge + " notifications";
+    }
+
     @Override
     public String toString() {
         return label;
