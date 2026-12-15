@@ -140,6 +140,7 @@ class Sheet extends Screen {
 
     /** Closes the sheet, then runs the row (so a row may open its own screen on top). */
     void run(int i) {
+        if (app.top() != this) return;
         Row r = rows.get(i);
         app.close();
         if (r.run != null) r.run.run();

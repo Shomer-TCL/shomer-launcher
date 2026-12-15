@@ -266,6 +266,31 @@ public class M3Test {
     }
 
     @Test
+    public void onlyTheVisibleSheetCanSelectARow() {
+        List<String> selections = new ArrayList<>();
+        HomeScreen home = (HomeScreen) a.top();
+        Sheet first = new Sheet().add('1', "First", () -> selections.add("First"));
+        Sheet second = new Sheet().add('2', "Second", () -> selections.add("Second"));
+        a.open(first);
+        View firstRow = first.items.get(0);
+        a.open(second);
+
+        firstRow.performClick();
+        assertSame(second, a.top());
+        assertTrue(selections.isEmpty());
+
+        second.items.get(0).performClick();
+        assertSame(first, a.top());
+        assertEquals(java.util.Collections.singletonList("Second"), selections);
+        assertSame(firstRow, focus());
+
+        a.close();
+        firstRow.performClick();
+        assertSame(home, a.top());
+        assertEquals(java.util.Collections.singletonList("Second"), selections);
+    }
+
+    @Test
     public void oldHomeOptionsCannotMoveAnotherAppAfterAnUninstall() {
         HomeScreen home = (HomeScreen) a.top();
         Fixture.hold(a, OK); // Messages options
