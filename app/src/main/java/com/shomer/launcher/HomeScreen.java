@@ -356,6 +356,7 @@ final class HomeScreen extends Screen implements Model.Listener {
     }
 
     private int lastDock = 1;
+    private String lastDockKey;
 
     /** The dock place being moved (hold OK, Move), or -1. Left/Right carry it; OK places; Back cancels. */
     int moving = -1;
@@ -424,11 +425,18 @@ final class HomeScreen extends Screen implements Model.Listener {
                 else if (e.getRepeatCount() == 0) apps();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (i >= 0) lastDock = i;
+                if (i >= 0) {
+                    lastDock = i;
+                    lastDockKey = dockApps.get(i).key;
+                }
                 if (card.getVisibility() == View.VISIBLE) Screen.focus(card);
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (f == card && !dockItems.isEmpty()) Screen.focus(dockItems.get(Math.min(lastDock, dockItems.size() - 1)));
+                if (f == card && !dockItems.isEmpty()) {
+                    int recalled = dockIndex(lastDockKey);
+                    int target = recalled >= 0 ? recalled : Math.min(lastDock, dockItems.size() - 1);
+                    Screen.focus(dockItems.get(target));
+                }
                 return true;
             default:
                 return false;

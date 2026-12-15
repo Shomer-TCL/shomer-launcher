@@ -236,6 +236,36 @@ public class M3Test {
     }
 
     @Test
+    public void downFromHomeCardReturnsToSameAppAfterAnEarlierOneDisappears() {
+        HomeScreen home = (HomeScreen) a.top();
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+        key(UP);
+        assertSame(home.card, focus());
+        a.model.apps.remove(home.dockApps.get(0).key);
+        a.model.notifyChanged();
+        assertSame(home.card, focus());
+        key(DOWN);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(0).pkg);
+        assertSame(home.dockItems.get(0), focus());
+    }
+
+    @Test
+    public void downFromHomeCardKeepsFallbackWhenPreviousAppDisappears() {
+        HomeScreen home = (HomeScreen) a.top();
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+        key(UP);
+        assertSame(home.card, focus());
+        a.model.apps.remove(home.dockApps.get(1).key);
+        a.model.notifyChanged();
+        assertSame(home.card, focus());
+        key(DOWN);
+        assertEquals(AppRules.CONTACTS, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+    }
+
+    @Test
     public void oldHomeOptionsCannotMoveAnotherAppAfterAnUninstall() {
         HomeScreen home = (HomeScreen) a.top();
         Fixture.hold(a, OK); // Messages options
