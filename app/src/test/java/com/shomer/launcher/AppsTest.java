@@ -375,6 +375,37 @@ public class AppsTest {
     }
 
     @Test
+    public void stalePinFromOpenOptionsCannotReplaceAnAvailableHomeApp() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App gone = s.focusedApp();
+        assertTrue(!a.model.arrange.dockHas(gone.key));
+        assertEquals(4, a.model.arrange.dock.size());
+        List<String> before = new ArrayList<>(a.model.arrange.dock);
+        Arrange beforeSaved = new Arrange();
+        a.prefs.load(beforeSaved);
+
+        Fixture.hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        OptionsSheet sheet = (OptionsSheet) a.top();
+        a.model.apps.remove(gone.key);
+        a.model.notifyChanged();
+        assertSame(sheet, a.top());
+
+        int pin = -1;
+        for (int i = 0; i < sheet.rows.size(); i++) {
+            if ("Pin to home".equals(sheet.rows.get(i).text)) pin = i;
+        }
+        assertTrue(pin >= 0);
+        sheet.items.get(pin).performClick();
+        Fixture.idle();
+
+        assertEquals(before, a.model.arrange.dock);
+        Arrange afterSaved = new Arrange();
+        a.prefs.load(afterSaved);
+        assertEquals(beforeSaved.dock, afterSaved.dock);
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
     public void incomingBadgeKeepsTheMovePreviewAndPlaceDoesNotOpenTheApp() {
         AppsScreen s = open(AppsScreen.GRID);
         App movingApp = s.focusedApp();

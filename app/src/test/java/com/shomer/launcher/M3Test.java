@@ -227,6 +227,34 @@ public class M3Test {
     }
 
     @Test
+    public void renameBackDeletesWholeDisplayedCharacterBeforeSaving() {
+        for (String tail : new String[]{"e\u0301", "\u05E9\u05B8", "\uD83D\uDC69\u200D\uD83D\uDCBB"}) {
+            String[] saved = new String[1];
+            TextEntry t = new TextEntry("Rename", "Caf" + tail, "Save", value -> saved[0] = value);
+            a.open(t);
+            key(KeyEvent.KEYCODE_BACK);
+            assertEquals("Caf", t.value());
+            key(OK);
+            assertEquals("Caf", saved[0]);
+        }
+    }
+
+    @Test
+    public void deletingPendingLetterAndBackingOutDoesNotSave() {
+        String[] saved = new String[1];
+        TextEntry t = new TextEntry("Rename", "", "Save", value -> saved[0] = value);
+        a.open(t);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("A", t.value());
+        key(KeyEvent.KEYCODE_BACK);
+        ShadowLooper.idleMainLooper(TextEntry.COMMIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals("", t.value());
+        key(KeyEvent.KEYCODE_BACK);
+        assertTrue(a.top() instanceof HomeScreen);
+        assertNull(saved[0]);
+    }
+
+    @Test
     public void options_renameThroughTheKeypad() {
         Fixture.hold(a, OK); // Messages
         OptionsSheet o = (OptionsSheet) a.top();
