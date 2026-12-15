@@ -558,7 +558,24 @@ final class AlertsScreen extends Screen {
         return r;
     }
 
-    void openAlert(StatusBarNotification s) {
+    private static AlertTarget targetOf(StatusBarNotification alert) {
+        return new AlertTarget(alert.getKey(), alert.getPostTime());
+    }
+
+    /** Read the current permitted list, not the list behind an open sheet. */
+    private StatusBarNotification currentAlert(AlertTarget target) {
+        if (NotifListener.hasAccess(app)) {
+            for (StatusBarNotification alert : NotifListener.current()) {
+                if (target.equals(targetOf(alert))) return alert;
+            }
+        }
+        Launch.toast(app, "This alert is no longer available");
+        return null;
+    }
+
+    void openAlert(StatusBarNotification shown) {
+        StatusBarNotification s = currentAlert(targetOf(shown));
+        if (s == null) return;
         if (NotifListener.open(app, s)) {
             app.home();
         } else {
@@ -569,7 +586,10 @@ final class AlertsScreen extends Screen {
     }
 
     /** Hold OK on an alert: its own buttons (a reply opens the keypad), then Snooze and Dismiss. */
-    void actions(StatusBarNotification s) {
+    void actions(StatusBarNotification shown) {
+        AlertTarget target = targetOf(shown);
+        StatusBarNotification s = currentAlert(target);
+        if (s == null) return;
         Sheet sh = new Sheet();
         sh.icon = app.model.byPkg(s.getPackageName());
         sh.glyph = Icon.NOTIFICATIONS;
@@ -577,19 +597,37 @@ final class AlertsScreen extends Screen {
         sh.meta = "";
         for (Notification.Action ac : NotifListener.actions(s)) {
             if (NotifListener.replyInput(ac) != null) {
-                sh.add(Icon.MESSAGE, ac.title.toString(), () -> app.open(new TextEntry(ac.title.toString(), "", "Send",
-                        text -> {
-                            if (!NotifListener.act(app, ac, text)) Launch.toast(app, "Couldn't send");
-                        })));
+                sh.add(Icon.MESSAGE, ac.title.toString(), () -> {
+                    if (currentAlert(target) == null) return;
+                    app.open(new TextEntry(ac.title.toString(), "", "Send", text -> {
+                        if (currentAlert(target) != null && !NotifListener.act(app, ac, text)) {
+                            Launch.toast(app, "Couldn't send");
+                        }
+                    }));
+                });
             } else {
                 sh.add(Icon.CHECK, ac.title.toString(), () -> {
-                    if (!NotifListener.act(app, ac, null)) Launch.toast(app, "That didn't work");
+                    if (currentAlert(target) != null && !NotifListener.act(app, ac, null)) {
+                        Launch.toast(app, "That didn't work");
+                    }
                 });
             }
         }
-        sh.add(Icon.SNOOZE, "Snooze 1 hour", () -> NotifListener.snooze(s.getKey(), 60 * 60 * 1000L));
-        if (s.isClearable()) sh.add(Icon.CLOSE, "Dismiss", () -> NotifListener.dismiss(s.getKey()));
+        sh.add(Icon.SNOOZE, "Snooze 1 hour", () -> {
+            if (currentAlert(target) != null) NotifListener.snooze(target.key, 60 * 60 * 1000L);
+        });
+        if (s.isClearable()) sh.add(Icon.CLOSE, "Dismiss", () -> dismiss(target));
         app.open(sh);
+    }
+
+    private AlertTarget focusedDismissTarget() {
+        int i = view == null ? -1 : alerts.indexOf(view.findFocus());
+        return i >= 0 && list.get(i).isClearable() ? targetOf(list.get(i)) : null;
+    }
+
+    private void dismiss(AlertTarget target) {
+        StatusBarNotification current = currentAlert(target);
+        if (current != null && current.isClearable()) NotifListener.dismiss(target.key);
     }
 
     // ---- keys -------------------------------------------------------------------------------------------------
@@ -672,9 +710,15 @@ final class AlertsScreen extends Screen {
             "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
 
     @Override
+    Object releaseTarget(int keyCode) {
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT) return focusedDismissTarget();
+        return super.releaseTarget(keyCode);
+    }
+
+    @Override
     void softLeft() {
-        int ai = alerts.indexOf(view.findFocus());
-        if (ai >= 0 && list.get(ai).isClearable()) NotifListener.dismiss(list.get(ai).getKey());
+        AlertTarget target = focusedDismissTarget();
+        if (target != null) dismiss(target);
         else Launch.settings(app);
     }
 

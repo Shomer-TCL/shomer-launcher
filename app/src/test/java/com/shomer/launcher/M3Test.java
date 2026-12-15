@@ -437,6 +437,49 @@ public class M3Test {
         assertEquals(0, a.focusRescues);
     }
 
+    @Test
+    public void alerts_refreshDoesNotDismissAReplacementOnSoftLeftRelease() {
+        StatusBarNotification old = Fixture.notif("fixture.alert", 51, "Old fixture", "", 5);
+        StatusBarNotification replacement = Fixture.notif("fixture.alert", 51, "New fixture", "", 1);
+        assertEquals(old.getKey(), replacement.getKey());
+        NotifListener.fake = new ArrayList<>(List.of(old));
+        AlertsScreen s = openAlerts();
+        key(DOWN);
+        key(DOWN);
+        assertSame(s.alerts.get(0), focus());
+
+        int softLeft = KeyEvent.KEYCODE_SOFT_LEFT;
+        a.dispatchKeyEvent(new KeyEvent(100, 100, KeyEvent.ACTION_DOWN, softLeft, 0));
+        NotifListener.fake.set(0, replacement);
+        s.reload();
+        a.dispatchKeyEvent(new KeyEvent(100, 150, KeyEvent.ACTION_UP, softLeft, 0));
+        Fixture.idle();
+        assertEquals(1, NotifListener.fake.size());
+        assertSame(replacement, NotifListener.fake.get(0));
+
+        key(softLeft);
+        assertTrue(NotifListener.fake.isEmpty());
+    }
+
+    @Test
+    public void alerts_staleSheetCannotSnoozeANewerPostUsingTheSameKey() {
+        StatusBarNotification old = Fixture.notif("fixture.alert", 52, "Old fixture", "", 5);
+        StatusBarNotification replacement = Fixture.notif("fixture.alert", 52, "New fixture", "", 1);
+        assertEquals(old.getKey(), replacement.getKey());
+        NotifListener.fake = new ArrayList<>(List.of(old));
+        AlertsScreen s = openAlerts();
+        s.actions(old);
+        assertTrue(a.top() instanceof Sheet);
+        Sheet sheet = (Sheet) a.top();
+        assertEquals("Snooze 1 hour", sheet.rows.get(0).text);
+
+        NotifListener.fake.set(0, replacement);
+        sheet.run(0);
+        assertSame(s, a.top());
+        assertEquals(1, NotifListener.fake.size());
+        assertSame(replacement, NotifListener.fake.get(0));
+    }
+
     void walkUpDownStays(AlertsScreen s) {
         key(DOWN);
         assertSame(s.tiles.get(0), focus());
