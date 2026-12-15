@@ -10,6 +10,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.AppOpsManager;
 import android.app.Application;
 import android.app.Notification;
 import android.app.PendingIntent;
@@ -20,6 +21,7 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.os.Process;
+import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.view.KeyEvent;
 import android.view.View;
@@ -755,6 +757,35 @@ public class M3Test {
         Fixture.idle();
         assertEquals(0, messages.badge);
         assertEquals(messages.label, h.dockItems.get(1).getContentDescription());
+    }
+
+    @Test
+    public void brightnessNeverWritesFromAnUnknownLevelButStillStepsFromAValidRead() {
+        AppOpsManager permissions = a.getSystemService(AppOpsManager.class);
+        shadowOf(permissions).setMode(AppOpsManager.OPSTR_WRITE_SETTINGS, Process.myUid(),
+                a.getPackageName(), AppOpsManager.MODE_ALLOWED);
+        assertTrue("synthetic write grant required to test the read gate", Settings.System.canWrite(a));
+        Settings.System.putInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC);
+        Settings.System.putString(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, null);
+
+        AlertsScreen alerts = openAlerts();
+        assertTrue(Float.isNaN(alerts.brightness()));
+        assertEquals("Brightness unavailable", alerts.bright.getContentDescription());
+        alerts.stepBrightness(1);
+        assertNull(Settings.System.getString(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS));
+        assertEquals(Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+                Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, -1));
+
+        Settings.System.putInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 100);
+        a.close();
+        alerts = openAlerts();
+        assertEquals("Brightness, 39%", alerts.bright.getContentDescription());
+        alerts.stepBrightness(1);
+        assertEquals(126, Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, -1));
+        assertEquals(Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, -1));
+        assertEquals("Brightness, 49%", alerts.bright.getContentDescription());
     }
 
     @Test

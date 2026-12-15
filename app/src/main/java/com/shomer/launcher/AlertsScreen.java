@@ -153,7 +153,7 @@ final class AlertsScreen extends Screen {
         bp.rightMargin = Look.px(8);
         br.addView(bar, bp);
         br.addView(Look.icon(c, Icon.BRIGHTNESS_HIGH, 15, Look.DIM));
-        br.setContentDescription("Brightness");
+        br.setContentDescription("Brightness unavailable");
         bright = br;
         LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(-1, Look.px(24));
         brp.setMargins(Look.px(8), Look.px(7), Look.px(8), 0);
@@ -195,7 +195,7 @@ final class AlertsScreen extends Screen {
         on[VIBRATE] = am != null && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         on[DND] = nm != null && nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
-        if (bar != null) bar.level = brightness();
+        if (bar != null) showBrightness(brightness());
         paintTiles();
     }
 
@@ -341,13 +341,20 @@ final class AlertsScreen extends Screen {
 
     // ---- brightness -------------------------------------------------------------------------------------------
 
-    /** 0..1 */
+    /** 0..1 when Android reported a level; NaN when the level is unavailable. */
     float brightness() {
         try {
-            return Settings.System.getInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f;
+            int level = Settings.System.getInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS);
+            return level >= 0 && level <= 255 ? level / 255f : Float.NaN;
         } catch (Settings.SettingNotFoundException | SecurityException e) {
-            return 0.5f;
+            return Float.NaN;
         }
+    }
+
+    private void showBrightness(float level) {
+        bar.level = level;
+        bright.setContentDescription(Float.isNaN(level) ? "Brightness unavailable" : "Brightness, " + Math.round(level * 100) + "%");
+        bar.invalidate();
     }
 
     /** One step (10%) up or down; needs WRITE_SETTINGS (the image grants it; see the build notes). */
@@ -356,7 +363,13 @@ final class AlertsScreen extends Screen {
             Launch.toast(app, "Brightness needs settings access");
             return;
         }
-        int now = Math.round(brightness() * 255);
+        float level = brightness();
+        if (Float.isNaN(level)) {
+            showBrightness(level);
+            Launch.toast(app, "Brightness unavailable");
+            return;
+        }
+        int now = Math.round(level * 255);
         int next = Math.max(5, Math.min(255, now + dir * 26));
         boolean written;
         try {
@@ -366,14 +379,13 @@ final class AlertsScreen extends Screen {
         } catch (SecurityException denied) {
             written = false;
         }
-        bar.level = brightness();
-        bar.invalidate();
+        showBrightness(brightness());
         if (!written) Launch.toast(app, "Couldn’t change brightness");
     }
 
     /** The brightness track of the mockup: a thin bar, a pale fill and a white knob. */
     static final class Bar extends View {
-        float level = 0.5f;
+        float level = Float.NaN;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
 
@@ -385,6 +397,7 @@ final class AlertsScreen extends Screen {
             p.setColor(0xFF2A313C);
             r.set(0, y, w, y + h);
             cv.drawRoundRect(r, h / 2, h / 2, p);
+            if (Float.isNaN(level)) return;
             float x = Math.max(0, Math.min(1, level)) * (w - k / 2);
             p.setColor(Look.LABEL);
             r.set(0, y, x, y + h);
