@@ -82,6 +82,19 @@ public class AppsTest {
     }
 
     @Test
+    public void anOldDrawerGridViewCannotLaunchAnAppAtItsReusedIndex() {
+        AppsScreen s = open(AppsScreen.GRID);
+        View old = s.items.get(1);
+        Fixture.key(a, KeyEvent.KEYCODE_POUND);
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertTrue(s.items.get(1) != old);
+        old.performClick();
+        Fixture.idle();
+        assertTrue(shadowOf(a).getNextStartedActivity() == null);
+        assertSame(s, a.top());
+    }
+
+    @Test
     public void grid_opensFromHome_onFirstApp_withMockupKeysAndPages() {
         AppsScreen s = open(AppsScreen.GRID);
         assertEquals(12, s.shown.size());

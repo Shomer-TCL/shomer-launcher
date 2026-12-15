@@ -711,7 +711,9 @@ final class AlertsScreen extends Screen {
 
     @Override
     Object releaseTarget(int keyCode) {
-        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT) return focusedDismissTarget();
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU) {
+            return focusedDismissTarget();
+        }
         return super.releaseTarget(keyCode);
     }
 

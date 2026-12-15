@@ -123,9 +123,11 @@ abstract class ListScreen extends Screen implements Model.Listener {
                 t.setTypeface(Look.face(fo ? 500 : 400));
                 val.setTextColor(fo ? 0xFFFFFFFF : Look.DIM);
             });
-            v.setContentDescription(r.text);
-            final int idx = i;
-            v.setOnClickListener(x -> run(idx));
+            v.setContentDescription(RenderedRow.describe(r.text, r.value));
+            v.setOnClickListener(x -> {
+                int at = RenderedRow.currentIndex(items, x, app.top() == this);
+                if (at >= 0) run(at);
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Look.px(34));
             lp.setMargins(Look.px(8), 0, Look.px(8), Look.px(4));
             box.addView(v, lp);

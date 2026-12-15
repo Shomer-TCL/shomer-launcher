@@ -149,7 +149,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         items.clear();
         int per = perPage(), from = page * per, n = GridNav.onPage(shown.size(), per, page);
         if (list) {
-            for (int i = 0; i < n; i++) body.addView(row(shown.get(from + i), from + i), rowParams());
+            for (int i = 0; i < n; i++) body.addView(row(shown.get(from + i)), rowParams());
         } else {
             body.setPadding(Look.px(8), 0, Look.px(8), 0);
             int cols = cols(), rows = per / cols;
@@ -245,13 +245,13 @@ final class AppsScreen extends Screen implements Model.Listener {
             icon.setAlpha(0.45f);
             name.setAlpha(0.5f);
         }
-        t.setOnClickListener(v -> open(at));
+        t.setOnClickListener(this::openRendered);
         t.setContentDescription(a.label);
         items.add(t);
         return t;
     }
 
-    private View row(App a, int at) {
+    private View row(App a) {
         Context c = app;
         LinearLayout r = new LinearLayout(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -263,7 +263,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
         np.leftMargin = Look.px(10);
         r.addView(name, np);
-        r.setOnClickListener(v -> open(at));
+        r.setOnClickListener(this::openRendered);
         r.setContentDescription(a.label);
         items.add(r);
         return r;
@@ -392,6 +392,11 @@ final class AppsScreen extends Screen implements Model.Listener {
         int to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
         if (moving()) moveTo(to); else go(to);
         return true;
+    }
+
+    private void openRendered(View tapped) {
+        int slot = RenderedRow.currentIndex(items, tapped, app.top() == this);
+        if (slot >= 0 && !moving()) open(page * perPage() + slot);
     }
 
     private void open(int i) {

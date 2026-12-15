@@ -439,6 +439,15 @@ public class M3Test {
 
     @Test
     public void alerts_refreshDoesNotDismissAReplacementOnSoftLeftRelease() {
+        assertAlertReplacementSurvivesRelease(KeyEvent.KEYCODE_SOFT_LEFT);
+    }
+
+    @Test
+    public void alerts_menuAliasAlsoCannotDismissAReplacementOnRelease() {
+        assertAlertReplacementSurvivesRelease(KeyEvent.KEYCODE_MENU);
+    }
+
+    private void assertAlertReplacementSurvivesRelease(int softLeft) {
         StatusBarNotification old = Fixture.notif("fixture.alert", 51, "Old fixture", "", 5);
         StatusBarNotification replacement = Fixture.notif("fixture.alert", 51, "New fixture", "", 1);
         assertEquals(old.getKey(), replacement.getKey());
@@ -448,7 +457,6 @@ public class M3Test {
         key(DOWN);
         assertSame(s.alerts.get(0), focus());
 
-        int softLeft = KeyEvent.KEYCODE_SOFT_LEFT;
         a.dispatchKeyEvent(new KeyEvent(100, 100, KeyEvent.ACTION_DOWN, softLeft, 0));
         NotifListener.fake.set(0, replacement);
         s.reload();
@@ -622,6 +630,35 @@ public class M3Test {
         key(KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof HomeScreen);
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void settings_directActivationChangesClickedRowAndUpdatesItsSpokenValue() {
+        SettingsScreen s = openSettings();
+        assertSame(s.items.get(0), focus());
+        View card = s.items.get(1);
+        assertEquals("Home card, Next zman", card.getContentDescription().toString());
+
+        card.performClick();
+        assertEquals(1, a.prefs.getInt(HomeScreen.CARD_KEY, 0));
+        assertFalse(a.prefs.getBool(SettingsScreen.CLOCK_BOLD, false));
+        assertEquals("Home card, Off", card.getContentDescription().toString());
+    }
+
+    @Test
+    public void settings_clickingAnotherSettingCannotConfirmTheFocusedReset() {
+        SettingsScreen s = openSettings();
+        a.prefs.putString("review-synthetic-sentinel", "kept");
+        key(UP);
+        assertEquals("Reset Home", s.focused().label);
+        key(OK);
+        assertTrue(s.resetArmed);
+
+        s.items.get(2).performClick(); // Soft keys, not the still D-pad-focused Reset.
+        assertFalse(s.resetArmed);
+        assertEquals("kept", a.prefs.getString("review-synthetic-sentinel", ""));
+        assertTrue(a.prefs.getBool(SettingsScreen.SOFT_KEYS, false));
+        assertSame(s, a.top());
     }
 
     @Test
