@@ -758,7 +758,10 @@ final class AlertsScreen extends Screen {
         if (!NotifListener.hasAccess(app)) NotifListener.rebind(app);
         try {
             CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
-            if (cm != null) cm.registerTorchCallback(torchCb, new Handler(Looper.getMainLooper()));
+            if (cm != null) {
+                torch();
+                cm.registerTorchCallback(torchCb, new Handler(Looper.getMainLooper()));
+            }
         } catch (RuntimeException ignored) {}
         readTiles();
         reload();

@@ -16,6 +16,8 @@ import android.app.PendingIntent;
 import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.os.Process;
 import android.service.notification.StatusBarNotification;
@@ -32,6 +34,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowCameraCharacteristics;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.util.ArrayList;
@@ -707,6 +711,24 @@ public class M3Test {
         Fixture.idle();
         assertEquals(0, messages.badge);
         assertEquals(messages.label, h.dockItems.get(1).getContentDescription());
+    }
+
+    @Test
+    public void lightReflectsSyntheticTorchCallbacksBeforeItsFirstClick() throws Exception {
+        CameraManager cameras = (CameraManager) a.getSystemService(Context.CAMERA_SERVICE);
+        CameraCharacteristics characteristics = ShadowCameraCharacteristics.newCameraCharacteristics();
+        ShadowCameraCharacteristics metadata = Shadow.extract(characteristics);
+        metadata.set(CameraCharacteristics.FLASH_INFO_AVAILABLE, true);
+        shadowOf(cameras).addCamera("synthetic-light", characteristics);
+
+        AlertsScreen alerts = openAlerts();
+        cameras.setTorchMode("synthetic-light", true);
+        Fixture.idle();
+        assertTrue(alerts.isOn(AlertsScreen.LIGHT));
+
+        cameras.setTorchMode("synthetic-light", false);
+        Fixture.idle();
+        assertFalse(alerts.isOn(AlertsScreen.LIGHT));
     }
 
     @Test
