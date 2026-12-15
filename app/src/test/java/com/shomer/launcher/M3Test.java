@@ -1039,6 +1039,57 @@ public class M3Test {
     }
 
     @Test
+    public void returningShortcutDoesNotStealFocusFromAddWhileItStillExists() {
+        List<App> original = new ArrayList<>(a.model.dock());
+        assertEquals(4, original.size());
+        App third = original.get(2), fourth = original.get(3);
+        a.model.apps.remove(third.key);
+        a.model.apps.remove(fourth.key);
+        a.model.notifyChanged();
+        ListScreen.Dock dock = new ListScreen.Dock();
+        a.open(dock);
+        key(DOWN);
+        key(DOWN);
+        View oldAdd = focus();
+        assertEquals("Add an app", oldAdd.getContentDescription());
+
+        a.model.apps.put(third.key, third);
+        a.model.notifyChanged();
+        Fixture.idle();
+
+        View newAdd = dock.items.get(dock.items.size() - 1);
+        assertNotSame(oldAdd, newAdd);
+        assertSame(newAdd, focus());
+        assertEquals("Add an app", newAdd.getContentDescription());
+        assertNull(dock.rows.get(dock.rows.size() - 1).app);
+        key(OK);
+        assertTrue(a.top() instanceof ListScreen.Pick);
+        assertNull(started());
+    }
+
+    @Test
+    public void fullDockFallsBackToAnAppWhenAddIsNoLongerAvailable() {
+        List<App> original = new ArrayList<>(a.model.dock());
+        assertEquals(4, original.size());
+        App fourth = original.get(3);
+        a.model.apps.remove(fourth.key);
+        a.model.notifyChanged();
+        ListScreen.Dock dock = new ListScreen.Dock();
+        a.open(dock);
+        for (int i = 0; i < 3; i++) key(DOWN);
+        assertEquals("Add an app", focus().getContentDescription());
+
+        a.model.apps.put(fourth.key, fourth);
+        a.model.notifyChanged();
+        Fixture.idle();
+
+        assertEquals(4, dock.items.size());
+        assertSame(dock.items.get(3), focus());
+        assertSame(fourth, dock.rows.get(3).app);
+        assertNull(started());
+    }
+
+    @Test
     public void settings_homeApps_moveRemoveAndAddBack() {
         openSettings();
         for (int i = 0; i < 3; i++) key(DOWN);

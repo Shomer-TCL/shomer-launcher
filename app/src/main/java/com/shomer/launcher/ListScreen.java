@@ -19,12 +19,16 @@ import java.util.List;
  */
 abstract class ListScreen extends Screen implements Model.Listener {
 
+    enum Action { ADD_APP }
+
     static final class Row {
+        final Object key;
         final App app;
         final char glyph;
         final String text, value;
         final Runnable run;
-        Row(App app, char glyph, String text, String value, Runnable run) {
+        Row(Object key, App app, char glyph, String text, String value, Runnable run) {
+            this.key = key;
             this.app = app; this.glyph = glyph; this.text = text; this.value = value; this.run = run;
         }
     }
@@ -41,8 +45,10 @@ abstract class ListScreen extends Screen implements Model.Listener {
     String okLabel() { return "Select"; }
     String empty() { return "Nothing here"; }
 
-    void add(App a, String text, String value, Runnable run) { rows.add(new Row(a, (char) 0, text, value, run)); }
-    void add(char glyph, String text, String value, Runnable run) { rows.add(new Row(null, glyph, text, value, run)); }
+    void add(App a, String text, String value, Runnable run) { rows.add(new Row(a.key, a, (char) 0, text, value, run)); }
+    void add(Action action, char glyph, String text, String value, Runnable run) {
+        rows.add(new Row(action, null, glyph, text, value, run));
+    }
 
     @Override
     View build() {
@@ -69,18 +75,17 @@ abstract class ListScreen extends Screen implements Model.Listener {
         return col;
     }
 
-    /** Builds the rows again, keeping the same app focused when it remains in the list. */
+    /** Builds the rows again, keeping the same app or action focused when it remains in the list. */
     void refill() {
         View f = view == null ? null : view.findFocus();
         int fi = items.indexOf(f);
         if (fi >= 0) at = fi;
-        App selected = at >= 0 && at < rows.size() ? rows.get(at).app : null;
+        Object selected = at >= 0 && at < rows.size() ? rows.get(at).key : null;
         rows.clear();
         fill();
         if (selected != null) {
             for (int i = 0; i < rows.size(); i++) {
-                App candidate = rows.get(i).app;
-                if (candidate != null && selected.key.equals(candidate.key)) {
+                if (selected.equals(rows.get(i).key)) {
                     at = i;
                     break;
                 }
@@ -199,7 +204,7 @@ abstract class ListScreen extends Screen implements Model.Listener {
                 final int place = i;
                 add(a, a.label, "" + (i + 1), () -> options(d, place));
             }
-            if (d.size() < Arrange.DOCK_MAX) add(Icon.PUSH_PIN, "Add an app", "", () -> app.open(new Pick()));
+            if (d.size() < Arrange.DOCK_MAX) add(Action.ADD_APP, Icon.PUSH_PIN, "Add an app", "", () -> app.open(new Pick()));
         }
 
         /** Swaps two dock apps by key (the dock may also hold apps not installed now). */
