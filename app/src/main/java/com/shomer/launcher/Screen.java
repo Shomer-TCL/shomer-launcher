@@ -16,6 +16,7 @@ abstract class Screen {
     HomeActivity app;
     View view;
     private View lastFocus;
+    private Integer previousAccessibility;
 
     /** An overlay draws over the screen below it (dimmed), which can't take focus while it is up. */
     boolean overlay() { return false; }
@@ -87,8 +88,16 @@ abstract class Screen {
         if (!v.requestFocus()) v.post(v::requestFocus);
     }
 
-    static void block(View v, boolean blocked) {
-        if (v instanceof ViewGroup) ((ViewGroup) v).setDescendantFocusability(
+    void block(boolean blocked) {
+        if (view == null) return;
+        if (view instanceof ViewGroup) ((ViewGroup) view).setDescendantFocusability(
                 blocked ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        if (blocked) {
+            if (previousAccessibility == null) previousAccessibility = view.getImportantForAccessibility();
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        } else if (previousAccessibility != null) {
+            view.setImportantForAccessibility(previousAccessibility);
+            previousAccessibility = null;
+        }
     }
 }

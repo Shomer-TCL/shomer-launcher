@@ -199,7 +199,7 @@ public class HomeActivity extends Activity {
         if (below != null) {
             below.remember();
             below.hidden();
-            Screen.block(below.view, true);
+            below.block(true);
         }
         s.app = this;
         s.view = s.build();
@@ -213,7 +213,7 @@ public class HomeActivity extends Activity {
         gone.hidden();
         gone.closed();
         Screen back = top();
-        Screen.block(back.view, false);
+        back.block(false);
         show(back, null, true);
     }
 
@@ -222,7 +222,7 @@ public class HomeActivity extends Activity {
             Screen gone = stack.remove(stack.size() - 1);
             gone.hidden();
             gone.closed();
-            Screen.block(top().view, false);
+            top().block(false);
         }
         open(s);
     }
@@ -236,7 +236,7 @@ public class HomeActivity extends Activity {
         }
         Screen h = top();
         if (h == null) return;
-        Screen.block(h.view, false);
+        h.block(false);
         show(h, h.first());
     }
 

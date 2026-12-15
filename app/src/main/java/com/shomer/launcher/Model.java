@@ -202,8 +202,9 @@ final class Model {
     }
 
     void rename(App a, String name) {
-        prefs.rename(a.key, name);
-        a.label = name == null || name.trim().isEmpty() ? a.realLabel : name.trim();
+        String label = prefs.rename(a.key, name);
+        App current = apps.get(a.key);
+        if (current != null) current.label = label.isEmpty() ? current.realLabel : label;
         notifyChanged();
     }
 }

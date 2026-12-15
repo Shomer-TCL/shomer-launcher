@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -211,11 +212,65 @@ public class M3Test {
         typeLater(4, 4, 4); // i
         typeLater(7, 7, 7, 7); // s
         assertEquals("Sis", t.text.toString());
+        App old = a.model.byPkg(AppRules.MESSAGES);
+        a.model.refresh();
+        assertNotSame(old, a.model.byPkg(AppRules.MESSAGES));
         key(OK);
         assertTrue(a.top() instanceof HomeScreen);
         HomeScreen h = (HomeScreen) a.top();
         assertEquals("Sis", h.dockApps.get(1).label);
+        assertEquals("Sis", a.prefs.names().get(old.key));
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void renameNormalizesTheCurrentComponentAndResetRestoresItsRealLabel() {
+        App old = a.model.byPkg(AppRules.MESSAGES);
+        a.model.refresh();
+        App current = a.model.byPkg(AppRules.MESSAGES);
+        assertNotSame(old, current);
+
+        a.model.rename(old, "  Work\tPhone\nDesk  ");
+        assertEquals("Work Phone Desk", current.label);
+        assertEquals("Work Phone Desk", a.prefs.names().get(old.key));
+        a.model.refresh();
+        assertEquals("Work Phone Desk", a.model.byPkg(AppRules.MESSAGES).label);
+
+        a.model.rename(old, "  ");
+        current = a.model.byPkg(AppRules.MESSAGES);
+        assertEquals(current.realLabel, current.label);
+        assertNull(a.prefs.names().get(old.key));
+    }
+
+    @Test
+    public void nestedSheetsHideUnderlyingAccessibilityAndRestorePriorModes() {
+        Screen home = a.top();
+        home.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        View homeFocus = focus();
+
+        TextEntry first = new TextEntry("First", "", "Save", ignored -> {});
+        a.open(first);
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                home.view.getImportantForAccessibility());
+        first.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+
+        TextEntry second = new TextEntry("Second", "", "Save", ignored -> {});
+        a.open(second);
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                home.view.getImportantForAccessibility());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                first.view.getImportantForAccessibility());
+
+        a.close();
+        assertSame(first, a.top());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, first.view.getImportantForAccessibility());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                home.view.getImportantForAccessibility());
+
+        a.close();
+        assertSame(home, a.top());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, home.view.getImportantForAccessibility());
+        assertSame(homeFocus, focus());
     }
 
     @Test
