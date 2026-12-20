@@ -146,7 +146,7 @@ final class SettingsScreen extends Screen {
         resetArmed = false;
         app.prefs.reset();
         app.prefs.load(app.model.arrange);
-        app.model.refresh();
+        // Recreation loads reset preferences and discovers apps on the new model.
         app.restyle();
     }
 

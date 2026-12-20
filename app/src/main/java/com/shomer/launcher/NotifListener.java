@@ -22,6 +22,7 @@ import java.util.List;
 public class NotifListener extends NotificationListenerService {
     static volatile NotifListener live;
     static volatile Runnable onChange;
+    static volatile Runnable onRemoval;
     /** Tests only: stands in for the live notification list when set. */
     static List<StatusBarNotification> fake;
 
@@ -119,7 +120,12 @@ public class NotifListener extends NotificationListenerService {
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
-        changed();
+        removed();
+    }
+
+    private static void removed() {
+        Runnable r = onRemoval;
+        if (r != null) r.run();
     }
 
     private static void changed() {
@@ -156,8 +162,7 @@ public class NotifListener extends NotificationListenerService {
 
     static void dismiss(String key) {
         if (fake != null) {
-            fake.removeIf(x -> x.getKey().equals(key) && x.isClearable());
-            changed();
+            if (fake.removeIf(x -> x.getKey().equals(key) && x.isClearable())) removed();
             return;
         }
         NotifListener l = live;
@@ -166,8 +171,7 @@ public class NotifListener extends NotificationListenerService {
 
     static void dismissAll() {
         if (fake != null) {
-            fake.removeIf(StatusBarNotification::isClearable);
-            changed();
+            if (fake.removeIf(StatusBarNotification::isClearable)) removed();
             return;
         }
         NotifListener l = live;
@@ -176,8 +180,7 @@ public class NotifListener extends NotificationListenerService {
 
     static void snooze(String key, long ms) {
         if (fake != null) {
-            fake.removeIf(x -> x.getKey().equals(key));
-            changed();
+            if (fake.removeIf(x -> x.getKey().equals(key))) removed();
             return;
         }
         NotifListener l = live;

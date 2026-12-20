@@ -44,6 +44,8 @@ import org.robolectric.util.ReflectionHelpers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /** Milestone 3: the keypad on Home, options and move, Alerts (real notifications), Settings and its lists. */
 @RunWith(RobolectricTestRunner.class)
@@ -88,6 +90,26 @@ public class M3Test {
         ShadowLooper.idleMainLooper(TextEntry.COMMIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
+    private void requestPackageRefresh() {
+        ReflectionHelpers.callInstanceMethod(a.model, "post");
+        awaitQueuedPackageRefresh(a.model);
+    }
+
+    private static void awaitQueuedPackageRefresh(Model model) {
+        // Let the debounced main callback submit discovery, wait for its worker, then deliver its snapshot.
+        ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS);
+        ExecutorService discovery = ReflectionHelpers.getField(model, "discovery");
+        try {
+            discovery.submit(() -> {}).get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted while awaiting launcher package discovery", failure);
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+            throw new AssertionError("Launcher package discovery did not drain", failure);
+        }
+        Fixture.idle();
+    }
+
     // ---- Home keypad -------------------------------------------------------------------------------------------
 
     @Test
@@ -101,9 +123,11 @@ public class M3Test {
         assertNotNull(retainedNotificationCallback);
 
         ReflectionHelpers.callInstanceMethod(model, "post");
+        ReflectionHelpers.callInstanceMethod(model, "post");
         retainedNotificationCallback.run();
-        Fixture.idle();
-        assertTrue(packageRefreshes[0] > 0);
+        retainedNotificationCallback.run();
+        awaitQueuedPackageRefresh(model);
+        assertEquals(1, packageRefreshes[0]);
         assertEquals(1, alertRefreshes[0]);
 
         packageRefreshes[0] = 0;
@@ -115,21 +139,52 @@ public class M3Test {
         a.prefs.putString("order", "synthetic/saved");
         retainedNotificationCallback.run();
         ReflectionHelpers.callInstanceMethod(model, "post");
-        Fixture.idle();
+        ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS);
         assertEquals(0, packageRefreshes[0]);
         assertEquals(0, alertRefreshes[0]);
         assertEquals("synthetic/saved", a.prefs.getString("order", ""));
     }
 
     @Test
+    public void confirmedRemovalFlushesDebouncedPostsOnceWithoutAdvancingTime() {
+        Model model = a.model;
+        int[] refreshes = {0};
+        model.watchAlerts(() -> refreshes[0]++);
+        Runnable posted = NotifListener.onChange;
+        Runnable removed = NotifListener.onRemoval;
+        assertNotNull(posted);
+        assertNotNull(removed);
+
+        posted.run();
+        posted.run();
+        Fixture.idle();
+        assertEquals(0, refreshes[0]);
+
+        removed.run();
+        removed.run();
+        Fixture.idle();
+        assertEquals(1, refreshes[0]);
+        ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS);
+        assertEquals(1, refreshes[0]);
+
+        model.stop();
+        removed.run(); // a framework callback retained before stop
+        Fixture.idle();
+        assertEquals(1, refreshes[0]);
+    }
+
+    @Test
     public void oldModelStopDoesNotClearASuccessorNotificationCallback() {
         Runnable successor = () -> {};
         NotifListener.onChange = successor;
+        NotifListener.onRemoval = successor;
         try {
             a.model.stop();
             assertSame(successor, NotifListener.onChange);
+            assertSame(successor, NotifListener.onRemoval);
         } finally {
             if (NotifListener.onChange == successor) NotifListener.onChange = null;
+            if (NotifListener.onRemoval == successor) NotifListener.onRemoval = null;
         }
     }
 
@@ -210,8 +265,8 @@ public class M3Test {
         assertEquals(AppRules.MESSAGES, home.dockApps.get(2).pkg);
         assertEquals(before, a.model.arrange.dock);
 
-        // Package/resume refresh saves the durable layout before notifying screens.
-        a.model.refresh();
+        // Package discovery saves the durable layout before notifying screens.
+        requestPackageRefresh();
         Arrange persisted = new Arrange();
         a.prefs.load(persisted);
         assertEquals(before, persisted.dock);
@@ -375,7 +430,7 @@ public class M3Test {
         typeLater(7, 7, 7, 7); // s
         assertEquals("Sis", t.text.toString());
         App old = a.model.byPkg(AppRules.MESSAGES);
-        a.model.refresh();
+        requestPackageRefresh();
         assertNotSame(old, a.model.byPkg(AppRules.MESSAGES));
         key(OK);
         assertTrue(a.top() instanceof HomeScreen);
@@ -388,14 +443,14 @@ public class M3Test {
     @Test
     public void renameNormalizesTheCurrentComponentAndResetRestoresItsRealLabel() {
         App old = a.model.byPkg(AppRules.MESSAGES);
-        a.model.refresh();
+        requestPackageRefresh();
         App current = a.model.byPkg(AppRules.MESSAGES);
         assertNotSame(old, current);
 
         a.model.rename(old, "  Work\tPhone\nDesk  ");
         assertEquals("Work Phone Desk", current.label);
         assertEquals("Work Phone Desk", a.prefs.names().get(old.key));
-        a.model.refresh();
+        requestPackageRefresh();
         assertEquals("Work Phone Desk", a.model.byPkg(AppRules.MESSAGES).label);
 
         a.model.rename(old, "  ");

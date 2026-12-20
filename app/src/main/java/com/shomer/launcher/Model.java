@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The installed, allowed apps and where they sit. Reloads whenever a package is added, removed, enabled or
@@ -54,6 +55,18 @@ final class Model {
         alertsPending = true;
         main.postDelayed(refreshAlerts, REFRESH_DELAY_MS);
     });
+    private final AtomicBoolean removalQueued = new AtomicBoolean();
+    private final Runnable publishRemovals = () -> {
+        removalQueued.set(false);
+        if (!started) return;
+        // A confirmed removal moves selection and badges on the next main turn, not after a debounce.
+        // Clear all can emit several callbacks; none needs an additional delayed redraw.
+        main.removeCallbacks(refreshAlerts);
+        refreshAlerts.run();
+    };
+    private final Runnable notificationRemovals = () -> {
+        if (removalQueued.compareAndSet(false, true)) main.post(publishRemovals);
+    };
 
     Model(Context c, Prefs prefs) {
         this.c = c;
@@ -112,6 +125,7 @@ final class Model {
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.registerCallback(launcherCb, main); } catch (RuntimeException ignored) {}
         NotifListener.onChange = notificationChanges;
+        NotifListener.onRemoval = notificationRemovals;
         NotifListener.rebind(c);
     }
 
@@ -120,11 +134,13 @@ final class Model {
         started = false;
         main.removeCallbacksAndMessages(null);
         alertsPending = false;
+        removalQueued.set(false);
         discovery.shutdownNow();
         try { c.unregisterReceiver(packages); } catch (IllegalArgumentException ignored) {}
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.unregisterCallback(launcherCb); } catch (RuntimeException ignored) {}
         if (NotifListener.onChange == notificationChanges) NotifListener.onChange = null;
+        if (NotifListener.onRemoval == notificationRemovals) NotifListener.onRemoval = null;
     }
 
     private void discover() {
