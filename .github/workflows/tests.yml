@@ -1,0 +1,59 @@
+name: Launcher tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/tests.yml
+      - .github/scripts/launcher-e2e.py
+  pull_request:
+    branches: [main]
+    paths:
+      - app/**
+      - gradle/**
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - gradle.properties
+      - gradlew
+      - .github/workflows/tests.yml
+      - .github/scripts/launcher-e2e.py
+
+permissions:
+  contents: read
+
+jobs:
+  android-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools and validate the smoke test
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          python3 -m py_compile .github/scripts/launcher-e2e.py
+      - name: Run unit tests and build an emulator-only debug APK
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/gradle-8.7-bin.zip" https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $RUNNER_TEMP/gradle-8.7-bin.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle-8.7-bin.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gradle-8.7/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and test the app on Android 11
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: python3 .github/scripts/launcher-e2e.py

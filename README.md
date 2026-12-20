@@ -6,17 +6,23 @@ A home screen for the TCL Flip 2 (240x320, keypad only, Android 11), built from 
 Fully D-pad driven; the key handling follows the shared thooton focus logic used by the other
 Shomer apps (common/ui BaseActivity / SelectableAdapter, print's Screen stack, list's menu-on-release).
 
+## ROM requirements
+
+- Install the ordinary `com.shomer.launcher` APK. No platform signing, privileged-app placement or privapp-permissions XML is needed for the Home screen. Preserve its accepted signer for app updates.
+- Set this app as the intended **Home** launcher through the ROM's default Home configuration or Android's Home picker. Keep a recoverable Home route until the Flip 2 passes keypad/boot acceptance. Do not remove stock system services merely because their launcher icons are filtered.
+- Provide Shomer Phone, Messages, Contacts, Calendar and Settings for their dock, shortcuts and calls. Some links target those package names explicitly and do not fall back to stock UIs. Keep Android system Settings and providers for system dialogs, documents and contact data even if the stock icons are hidden.
+- Notification badges and Alerts use the Android notification listener only when access is granted. The DND tile and brightness settings require their separate Android access, and direct calls need the phone permission. The launcher can open without those grants. Do not grant them blanket access or read personal notifications for testing.
+- Preserve real D-pad, Back, OK and left/right soft-key delivery. Verify launcher selection, dock and drawer focus, End/Home behavior, Flip open/close and the missing-companion behavior on actual hardware.
+
 ## Build and test
 
-Needs JDK 17, Android SDK 34 and Gradle 8.7 (paths in build.sh and local.properties).
+Use JDK 17, Android SDK 34, Build Tools 34.0.0 and Gradle 8.7.
 
-    ./build.sh assembleDebug        # app/build/outputs/apk/debug/
-    ./run-tests.sh                  # Robolectric tests; screenshots land in shots/
+```sh
+gradle :app:testDebugUnitTest :app:assembleDebug
+```
 
-run-tests.sh runs JUnit in a plain JVM, because the build machine refuses loopback TCP,
-which Gradle's own test workers need. On a normal machine `gradle testDebugUnitTest` works too.
-
-Status: not yet tested on a real Flip.
+The **Launcher tests** workflow runs the JVM checks, installs the debug launcher and a disposable two-entry fixture on Android 11, then checks D-pad focus in Apps and return to Home. It does not replace the emulator's default Home, grant notification access, use real data, or publish APKs. Release packaging and physical Flip 2 testing remain manual.
 
 ## Standalone suite checks
 
