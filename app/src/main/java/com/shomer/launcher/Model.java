@@ -22,10 +22,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The installed, allowed apps and where they sit. Reloads whenever a package is added, removed, enabled or
- * disabled (the agent switches apps off by disabling them: they vanish at once), and on every resume.
+ * disabled. Discovery runs off the UI thread after initial layout; the main thread owns visible state.
  */
 final class Model {
     interface Listener { void changed(); }
@@ -36,20 +38,28 @@ final class Model {
     final Map<String, App> apps = new LinkedHashMap<>();
     private final List<Listener> listeners = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static final long REFRESH_DELAY_MS = 120;
+    private final ExecutorService discovery = Executors.newSingleThreadExecutor();
     private boolean started;
-    private final Runnable refreshPackages = () -> {
-        if (started) refresh();
-    };
+    private boolean discovering;
+    private int packageRevision;
+    private boolean alertsPending;
+    private final Runnable refreshPackages = this::discover;
     private final Runnable refreshAlerts = () -> {
+        alertsPending = false;
         if (started) alertsChanged();
     };
-    private final Runnable notificationChanges = () -> main.post(refreshAlerts);
+    private final Runnable notificationChanges = () -> main.post(() -> {
+        if (!started || alertsPending) return;
+        alertsPending = true;
+        main.postDelayed(refreshAlerts, REFRESH_DELAY_MS);
+    });
 
     Model(Context c, Prefs prefs) {
         this.c = c;
         this.prefs = prefs;
         prefs.load(arrange);
-        load();
+        publish(scanPackages());
     }
 
     void listen(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
@@ -68,7 +78,7 @@ final class Model {
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (started) refresh();
+            post();
         }
     };
 
@@ -83,7 +93,10 @@ final class Model {
     };
 
     private void post() {
-        if (started) main.post(refreshPackages);
+        if (!started) return;
+        packageRevision++;
+        main.removeCallbacks(refreshPackages);
+        main.postDelayed(refreshPackages, REFRESH_DELAY_MS);
     }
 
     void start() {
@@ -106,14 +119,41 @@ final class Model {
         if (!started) return;
         started = false;
         main.removeCallbacksAndMessages(null);
+        alertsPending = false;
+        discovery.shutdownNow();
         try { c.unregisterReceiver(packages); } catch (IllegalArgumentException ignored) {}
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.unregisterCallback(launcherCb); } catch (RuntimeException ignored) {}
         if (NotifListener.onChange == notificationChanges) NotifListener.onChange = null;
     }
 
-    void refresh() {
-        load();
+    private void discover() {
+        if (!started || discovering) return;
+        discovering = true;
+        final int revision = packageRevision;
+        discovery.execute(() -> {
+            Map<String, App> found = null;
+            try {
+                found = scanPackages();
+            } catch (RuntimeException e) {
+                android.util.Log.w("ShomerLauncher", "Could not refresh installed apps", e);
+            }
+            Map<String, App> snapshot = found;
+            main.post(() -> acceptSnapshot(revision, snapshot));
+        });
+    }
+
+    private void acceptSnapshot(int revision, Map<String, App> found) {
+        discovering = false;
+        if (!started) return;
+        if (revision != packageRevision) {
+            // An event arrived during discovery: publish only the newest package snapshot.
+            main.removeCallbacks(refreshPackages);
+            main.post(refreshPackages);
+            return;
+        }
+        if (found == null) return;
+        publish(found);
         notifyChanged();
     }
 
@@ -131,10 +171,9 @@ final class Model {
         return s;
     }
 
-    private void load() {
+    private Map<String, App> scanPackages() {
         PackageManager pm = c.getPackageManager();
         Set<String> browsers = browsers(pm);
-        Map<String, String> names = prefs.names();
         Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         Map<String, App> found = new LinkedHashMap<>();
         for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
@@ -149,11 +188,17 @@ final class Model {
             if (m == null) {
                 try { a.icon = r.loadIcon(pm); } catch (RuntimeException ignored) {}
             }
-            String own = names.get(a.key);
-            if (own != null) a.label = own;
-            App old = apps.get(a.key);
-            if (old != null) a.badge = old.badge;
             found.put(a.key, a);
+        }
+        return found;
+    }
+
+    private void publish(Map<String, App> found) {
+        // Read names at publication, not when discovery begins: a rename can race the scan.
+        Map<String, String> names = prefs.names();
+        for (App app : found.values()) {
+            String own = names.get(app.key);
+            if (own != null) app.label = own;
         }
         apps.clear();
         apps.putAll(found);

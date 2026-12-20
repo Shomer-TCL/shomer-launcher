@@ -167,7 +167,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        model.refresh();
+        model.badges();
         if (resumeScreen) {
             resumeScreen = false;
             Screen screen = top();
