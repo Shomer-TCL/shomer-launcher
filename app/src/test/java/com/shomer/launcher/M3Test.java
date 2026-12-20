@@ -4,22 +4,29 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.AppOpsManager;
 import android.app.Application;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.os.Process;
+import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -28,16 +35,22 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowCameraCharacteristics;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 
 /** Milestone 3: the keypad on Home, options and move, Alerts (real notifications), Settings and its lists. */
 @RunWith(RobolectricTestRunner.class)
 @Config(qualifiers = "w240dp-h320dp-mdpi")
 public class M3Test {
     HomeActivity a;
+    ActivityController<HomeActivity> controller;
     static final int UP = KeyEvent.KEYCODE_DPAD_UP, DOWN = KeyEvent.KEYCODE_DPAD_DOWN,
             LEFT = KeyEvent.KEYCODE_DPAD_LEFT, RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT, OK = KeyEvent.KEYCODE_DPAD_CENTER;
 
@@ -46,7 +59,8 @@ public class M3Test {
         Fixture.installAll();
         Fixture.mockupScene();
         NotifListener.fakeAccess = true;
-        a = Fixture.start().get();
+        controller = Fixture.start();
+        a = controller.get();
     }
 
     @After
@@ -75,6 +89,72 @@ public class M3Test {
     }
 
     // ---- Home keypad -------------------------------------------------------------------------------------------
+
+    @Test
+    public void stoppedModelDropsQueuedPackageAndAlertUpdates() {
+        Model model = a.model;
+        int[] packageRefreshes = {0};
+        int[] alertRefreshes = {0};
+        model.listen(() -> packageRefreshes[0]++);
+        model.watchAlerts(() -> alertRefreshes[0]++);
+        Runnable retainedNotificationCallback = NotifListener.onChange;
+        assertNotNull(retainedNotificationCallback);
+
+        ReflectionHelpers.callInstanceMethod(model, "post");
+        retainedNotificationCallback.run();
+        Fixture.idle();
+        assertTrue(packageRefreshes[0] > 0);
+        assertEquals(1, alertRefreshes[0]);
+
+        packageRefreshes[0] = 0;
+        alertRefreshes[0] = 0;
+        ReflectionHelpers.callInstanceMethod(model, "post");
+        retainedNotificationCallback.run();
+        model.stop();
+
+        a.prefs.putString("order", "synthetic/saved");
+        retainedNotificationCallback.run();
+        ReflectionHelpers.callInstanceMethod(model, "post");
+        Fixture.idle();
+        assertEquals(0, packageRefreshes[0]);
+        assertEquals(0, alertRefreshes[0]);
+        assertEquals("synthetic/saved", a.prefs.getString("order", ""));
+    }
+
+    @Test
+    public void oldModelStopDoesNotClearASuccessorNotificationCallback() {
+        Runnable successor = () -> {};
+        NotifListener.onChange = successor;
+        try {
+            a.model.stop();
+            assertSame(successor, NotifListener.onChange);
+        } finally {
+            if (NotifListener.onChange == successor) NotifListener.onChange = null;
+        }
+    }
+
+    @Test
+    public void emptyHomeWithoutACardDoesNotAdvertiseOpen() {
+        HomeScreen home = (HomeScreen) a.top();
+        a.prefs.putInt(HomeScreen.CARD_KEY, 1);
+        home.tick();
+        var saved = new java.util.LinkedHashMap<>(a.model.apps);
+        try {
+            a.model.apps.clear();
+            a.model.notifyChanged();
+            Fixture.idle();
+
+            assertNull(home.first());
+            assertArrayEquals(new String[]{"Alerts", "", "Apps"}, a.softKeyLabels());
+            key(OK);
+            assertNull(started());
+        } finally {
+            a.model.apps.putAll(saved);
+            a.model.notifyChanged();
+            Fixture.idle();
+        }
+        assertArrayEquals(new String[]{"Alerts", "Open", "Apps"}, a.softKeyLabels());
+    }
 
     @Test
     public void home_digitsStarAndPoundOpenTheDialerWithThatKey() {
@@ -121,6 +201,165 @@ public class M3Test {
     }
 
     @Test
+    public void homeMovePreviewSurvivesRefreshWithoutSavingUntilPlace() {
+        HomeScreen home = (HomeScreen) a.top();
+        List<String> before = new ArrayList<>(a.model.arrange.dock);
+        Fixture.hold(a, OK);
+        key(OK);
+        key(RIGHT);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(2).pkg);
+        assertEquals(before, a.model.arrange.dock);
+
+        // Package/resume refresh saves the durable layout before notifying screens.
+        a.model.refresh();
+        Arrange persisted = new Arrange();
+        a.prefs.load(persisted);
+        assertEquals(before, persisted.dock);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(2).pkg);
+        assertSame(home.dockItems.get(2), focus());
+
+        key(KeyEvent.KEYCODE_BACK);
+        assertEquals(before, a.model.arrange.dock);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+    }
+
+    @Test
+    public void homeRefreshKeepsSameDockAppWhenAnotherAppDisappears() {
+        HomeScreen home = (HomeScreen) a.top();
+        assertSame(home.dockItems.get(1), focus());
+        App phone = home.dockApps.get(0);
+        a.model.apps.remove(phone.key);
+        a.model.notifyChanged();
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(0).pkg);
+        assertSame(home.dockItems.get(0), focus());
+    }
+
+    @Test
+    public void downFromHomeCardReturnsToSameAppAfterAnEarlierOneDisappears() {
+        HomeScreen home = (HomeScreen) a.top();
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+        key(UP);
+        assertSame(home.card, focus());
+        a.model.apps.remove(home.dockApps.get(0).key);
+        a.model.notifyChanged();
+        assertSame(home.card, focus());
+        key(DOWN);
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(0).pkg);
+        assertSame(home.dockItems.get(0), focus());
+    }
+
+    @Test
+    public void downFromHomeCardKeepsFallbackWhenPreviousAppDisappears() {
+        HomeScreen home = (HomeScreen) a.top();
+        assertEquals(AppRules.MESSAGES, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+        key(UP);
+        assertSame(home.card, focus());
+        a.model.apps.remove(home.dockApps.get(1).key);
+        a.model.notifyChanged();
+        assertSame(home.card, focus());
+        key(DOWN);
+        assertEquals(AppRules.CONTACTS, home.dockApps.get(1).pkg);
+        assertSame(home.dockItems.get(1), focus());
+    }
+
+    @Test
+    public void onlyTheVisibleSheetCanSelectARow() {
+        List<String> selections = new ArrayList<>();
+        HomeScreen home = (HomeScreen) a.top();
+        Sheet first = new Sheet().add('1', "First", () -> selections.add("First"));
+        Sheet second = new Sheet().add('2', "Second", () -> selections.add("Second"));
+        a.open(first);
+        View firstRow = first.items.get(0);
+        a.open(second);
+
+        firstRow.performClick();
+        assertSame(second, a.top());
+        assertTrue(selections.isEmpty());
+
+        second.items.get(0).performClick();
+        assertSame(first, a.top());
+        assertEquals(java.util.Collections.singletonList("Second"), selections);
+        assertSame(firstRow, focus());
+
+        a.close();
+        firstRow.performClick();
+        assertSame(home, a.top());
+        assertEquals(java.util.Collections.singletonList("Second"), selections);
+    }
+
+    @Test
+    public void oldHomeOptionsCannotMoveAnotherAppAfterAnUninstall() {
+        HomeScreen home = (HomeScreen) a.top();
+        Fixture.hold(a, OK); // Messages options
+        App messages = home.dockApps.get(1);
+        a.model.apps.remove(messages.key);
+        a.model.notifyChanged();
+        key(OK); // Move from the now-stale sheet
+        assertSame(home, a.top());
+        assertEquals(-1, home.moving);
+        assertTrue(a.model.arrange.dockHas(messages.key)); // transient absence is not unpin
+    }
+
+    @Test
+    public void homeCardBeforeDawnShowsSunriseInSelectedCity() {
+        Zmanim.City ny = Zmanim.CITIES[0];
+        java.util.TimeZone deviceZone = java.util.TimeZone.getDefault();
+        try {
+            // 4 a.m. Monday in New York is still Sunday in Honolulu.
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Pacific/Honolulu"));
+            long now = java.time.Instant.parse("2026-12-14T09:00:00Z").toEpochMilli();
+            NextCard card = NextCard.compute(now, ny);
+            assertEquals("Sunrise", card.title);
+            assertEquals(Zmanim.sun(ny, 2026, 12, 14, true), card.at);
+            assertTrue(card.at > now);
+        } finally {
+            java.util.TimeZone.setDefault(deviceZone);
+        }
+    }
+
+    @Test
+    public void renameBackRemovesAnEntireSupplementaryCharacter() {
+        String[] saved = new String[1];
+        TextEntry t = new TextEntry("Rename", "Maps \uD83D\uDCCD", "Save", value -> saved[0] = value);
+        a.open(t);
+        key(KeyEvent.KEYCODE_BACK);
+        assertEquals("Maps ", t.value());
+        key(OK);
+        assertEquals("Maps ", saved[0]);
+    }
+
+    @Test
+    public void renameBackDeletesWholeDisplayedCharacterBeforeSaving() {
+        for (String tail : new String[]{"e\u0301", "\u05E9\u05B8", "\uD83D\uDC69\u200D\uD83D\uDCBB"}) {
+            String[] saved = new String[1];
+            TextEntry t = new TextEntry("Rename", "Caf" + tail, "Save", value -> saved[0] = value);
+            a.open(t);
+            key(KeyEvent.KEYCODE_BACK);
+            assertEquals("Caf", t.value());
+            key(OK);
+            assertEquals("Caf", saved[0]);
+        }
+    }
+
+    @Test
+    public void deletingPendingLetterAndBackingOutDoesNotSave() {
+        String[] saved = new String[1];
+        TextEntry t = new TextEntry("Rename", "", "Save", value -> saved[0] = value);
+        a.open(t);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("A", t.value());
+        key(KeyEvent.KEYCODE_BACK);
+        ShadowLooper.idleMainLooper(TextEntry.COMMIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals("", t.value());
+        key(KeyEvent.KEYCODE_BACK);
+        assertTrue(a.top() instanceof HomeScreen);
+        assertNull(saved[0]);
+    }
+
+    @Test
     public void options_renameThroughTheKeypad() {
         Fixture.hold(a, OK); // Messages
         OptionsSheet o = (OptionsSheet) a.top();
@@ -135,11 +374,111 @@ public class M3Test {
         typeLater(4, 4, 4); // i
         typeLater(7, 7, 7, 7); // s
         assertEquals("Sis", t.text.toString());
+        App old = a.model.byPkg(AppRules.MESSAGES);
+        a.model.refresh();
+        assertNotSame(old, a.model.byPkg(AppRules.MESSAGES));
         key(OK);
         assertTrue(a.top() instanceof HomeScreen);
         HomeScreen h = (HomeScreen) a.top();
         assertEquals("Sis", h.dockApps.get(1).label);
+        assertEquals("Sis", a.prefs.names().get(old.key));
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void renameNormalizesTheCurrentComponentAndResetRestoresItsRealLabel() {
+        App old = a.model.byPkg(AppRules.MESSAGES);
+        a.model.refresh();
+        App current = a.model.byPkg(AppRules.MESSAGES);
+        assertNotSame(old, current);
+
+        a.model.rename(old, "  Work\tPhone\nDesk  ");
+        assertEquals("Work Phone Desk", current.label);
+        assertEquals("Work Phone Desk", a.prefs.names().get(old.key));
+        a.model.refresh();
+        assertEquals("Work Phone Desk", a.model.byPkg(AppRules.MESSAGES).label);
+
+        a.model.rename(old, "  ");
+        current = a.model.byPkg(AppRules.MESSAGES);
+        assertEquals(current.realLabel, current.label);
+        assertNull(a.prefs.names().get(old.key));
+    }
+
+    @Test
+    public void nestedSheetsHideUnderlyingAccessibilityAndRestorePriorModes() {
+        Screen home = a.top();
+        home.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        View homeFocus = focus();
+
+        TextEntry first = new TextEntry("First", "", "Save", ignored -> {});
+        a.open(first);
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                home.view.getImportantForAccessibility());
+        first.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+
+        TextEntry second = new TextEntry("Second", "", "Save", ignored -> {});
+        a.open(second);
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                home.view.getImportantForAccessibility());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                first.view.getImportantForAccessibility());
+
+        a.close();
+        assertSame(first, a.top());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, first.view.getImportantForAccessibility());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                home.view.getImportantForAccessibility());
+
+        a.close();
+        assertSame(home, a.top());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, home.view.getImportantForAccessibility());
+        assertSame(homeFocus, focus());
+    }
+
+    @Test
+    public void textEntry_caseSoftkeyAdvancesOneModeWhileInitialLetterIsPending() {
+        TextEntry t = new TextEntry("Rename", "", "Save", ignored -> {});
+        a.open(t);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("A", t.value());
+        assertEquals("Abc", a.softKeyLabels()[2]);
+
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertEquals("abc", a.softKeyLabels()[2]);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("Aa", t.value());
+
+        key(KeyEvent.KEYCODE_STAR);
+        assertEquals("ABC", a.softKeyLabels()[2]);
+        key(KeyEvent.KEYCODE_2);
+        assertEquals("AaA", t.value());
+    }
+
+    @Test
+    public void apps_singlePageMoveDoesNotAdvertiseDeadPageKeys() {
+        List<App> available = a.model.pages();
+        assertTrue(available.size() > 3);
+        for (App item : available.subList(3, available.size())) a.model.arrange.hide(item.key);
+        a.model.save();
+        a.prefs.putInt(AppsScreen.VIEW_KEY, AppsScreen.GRID);
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        AppsScreen grid = (AppsScreen) a.top();
+        assertTrue(grid.shown.size() > 1 && grid.shown.size() <= grid.perPage());
+        Fixture.hold(a, OK);
+        OptionsSheet options = (OptionsSheet) a.top();
+        assertEquals("Move", options.rows.get(0).text);
+        key(OK);
+        assertTrue(grid.moving());
+        assertArrayEquals(new String[]{"", "Place", ""}, a.softKeyLabels());
+
+        int slot = grid.index;
+        key(KeyEvent.KEYCODE_SOFT_LEFT);
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertEquals(slot, grid.index);
+        key(RIGHT);
+        assertEquals(slot + 1, grid.index);
+        key(OK);
+        assertFalse(grid.moving());
     }
 
     @Test
@@ -239,6 +578,43 @@ public class M3Test {
     }
 
     @Test
+    public void alerts_verticalRoundTripsReturnToTheSameQuickTile() {
+        AlertsScreen s = openAlerts();
+        key(RIGHT);
+        key(RIGHT);
+        View tile = s.tiles.get(2);
+        assertSame(tile, focus());
+
+        key(DOWN);
+        assertSame(s.bright, focus());
+        key(UP);
+        assertSame(tile, focus());
+
+        key(UP); // wrap to the bottom of the alerts column
+        assertSame(s.last, focus());
+        key(DOWN);
+        assertSame(tile, focus());
+    }
+
+    @Test
+    public void alerts_openWithoutAnIntentOrLaunchableAppExplainsTheFailure() {
+        NotifListener.fake = List.of(Fixture.notif("com.example.backgroundonly", 50,
+                "Background alert", "No launch target", 1));
+        AlertsScreen s = openAlerts();
+        assertEquals(1, s.alerts.size());
+        key(DOWN);
+        key(DOWN);
+        assertSame(s.alerts.get(0), focus());
+
+        key(OK);
+        assertEquals("This alert can’t be opened",
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertSame(s, a.top());
+        assertSame(s.alerts.get(0), focus());
+        assertEquals(null, started());
+    }
+
+    @Test
     public void alerts_okRunsTheContentIntent_andGoesHome() {
         Intent target = new Intent("com.shomer.test.OPEN").setPackage(AppRules.MESSAGES);
         PendingIntent pi = PendingIntent.getActivity(ctx(), 7, target, PendingIntent.FLAG_IMMUTABLE);
@@ -276,6 +652,57 @@ public class M3Test {
         assertSame(s.bright, focus());
         walkUpDownStays(s);
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void alerts_refreshDoesNotDismissAReplacementOnSoftLeftRelease() {
+        assertAlertReplacementSurvivesRelease(KeyEvent.KEYCODE_SOFT_LEFT);
+    }
+
+    @Test
+    public void alerts_menuAliasAlsoCannotDismissAReplacementOnRelease() {
+        assertAlertReplacementSurvivesRelease(KeyEvent.KEYCODE_MENU);
+    }
+
+    private void assertAlertReplacementSurvivesRelease(int softLeft) {
+        StatusBarNotification old = Fixture.notif("fixture.alert", 51, "Old fixture", "", 5);
+        StatusBarNotification replacement = Fixture.notif("fixture.alert", 51, "New fixture", "", 1);
+        assertEquals(old.getKey(), replacement.getKey());
+        NotifListener.fake = new ArrayList<>(List.of(old));
+        AlertsScreen s = openAlerts();
+        key(DOWN);
+        key(DOWN);
+        assertSame(s.alerts.get(0), focus());
+
+        a.dispatchKeyEvent(new KeyEvent(100, 100, KeyEvent.ACTION_DOWN, softLeft, 0));
+        NotifListener.fake.set(0, replacement);
+        s.reload();
+        a.dispatchKeyEvent(new KeyEvent(100, 150, KeyEvent.ACTION_UP, softLeft, 0));
+        Fixture.idle();
+        assertEquals(1, NotifListener.fake.size());
+        assertSame(replacement, NotifListener.fake.get(0));
+
+        key(softLeft);
+        assertTrue(NotifListener.fake.isEmpty());
+    }
+
+    @Test
+    public void alerts_staleSheetCannotSnoozeANewerPostUsingTheSameKey() {
+        StatusBarNotification old = Fixture.notif("fixture.alert", 52, "Old fixture", "", 5);
+        StatusBarNotification replacement = Fixture.notif("fixture.alert", 52, "New fixture", "", 1);
+        assertEquals(old.getKey(), replacement.getKey());
+        NotifListener.fake = new ArrayList<>(List.of(old));
+        AlertsScreen s = openAlerts();
+        s.actions(old);
+        assertTrue(a.top() instanceof Sheet);
+        Sheet sheet = (Sheet) a.top();
+        assertEquals("Snooze 1 hour", sheet.rows.get(0).text);
+
+        NotifListener.fake.set(0, replacement);
+        sheet.run(0);
+        assertSame(s, a.top());
+        assertEquals(1, NotifListener.fake.size());
+        assertSame(replacement, NotifListener.fake.get(0));
     }
 
     void walkUpDownStays(AlertsScreen s) {
@@ -343,6 +770,25 @@ public class M3Test {
     }
 
     @Test
+    public void alerts_accessChangeDoesNotFocusClearAllInPlaceOfSettings() {
+        NotifListener.fakeAccess = false;
+        AlertsScreen s = openAlerts();
+        key(DOWN);
+        key(DOWN);
+        assertSame(s.last, focus());
+
+        NotifListener.fakeAccess = true;
+        s.reload();
+        assertFalse(s.list.isEmpty());
+        assertNotNull(s.last);
+        assertSame(s.bright, focus());
+        int count = s.list.size();
+        key(OK);
+        assertEquals(count, s.list.size());
+        assertSame(s, a.top());
+    }
+
+    @Test
     public void alerts_codeDetection() {
         assertEquals("482 913", AlertsScreen.code("Bank", "Your verification code is 482913"));
         assertEquals("482 913", AlertsScreen.code("Your code", "482-913 expires in 5 min"));
@@ -356,9 +802,96 @@ public class M3Test {
         HomeScreen h = (HomeScreen) a.top();
         App messages = h.dockApps.get(1);
         assertEquals(2, messages.badge);
+        assertEquals(messages.label + ", 2 notifications", h.dockItems.get(1).getContentDescription());
         NotifListener.dismiss(NotifListener.fake.get(1).getKey());
         Fixture.idle();
         assertEquals(1, messages.badge);
+        assertEquals(messages.label + ", 1 notification", h.dockItems.get(1).getContentDescription());
+        NotifListener.fake.clear();
+        a.model.badges();
+        Fixture.idle();
+        assertEquals(0, messages.badge);
+        assertEquals(messages.label, h.dockItems.get(1).getContentDescription());
+    }
+
+    @Test
+    public void brightnessNeverWritesFromAnUnknownLevelButStillStepsFromAValidRead() {
+        AppOpsManager permissions = a.getSystemService(AppOpsManager.class);
+        shadowOf(permissions).setMode(AppOpsManager.OPSTR_WRITE_SETTINGS, Process.myUid(),
+                a.getPackageName(), AppOpsManager.MODE_ALLOWED);
+        assertTrue("synthetic write grant required to test the read gate", Settings.System.canWrite(a));
+        Settings.System.putInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC);
+        Settings.System.putString(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, null);
+
+        AlertsScreen alerts = openAlerts();
+        assertTrue(Float.isNaN(alerts.brightness()));
+        assertEquals("Brightness unavailable", alerts.bright.getContentDescription());
+        alerts.stepBrightness(1);
+        assertNull(Settings.System.getString(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS));
+        assertEquals(Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+                Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, -1));
+
+        Settings.System.putInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 100);
+        a.close();
+        alerts = openAlerts();
+        assertEquals("Brightness, 39%", alerts.bright.getContentDescription());
+        alerts.stepBrightness(1);
+        assertEquals(126, Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, -1));
+        assertEquals(Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, -1));
+        assertEquals("Brightness, 49%", alerts.bright.getContentDescription());
+    }
+
+    @Test
+    public void lightReflectsSyntheticTorchCallbacksBeforeItsFirstClick() throws Exception {
+        CameraManager cameras = (CameraManager) a.getSystemService(Context.CAMERA_SERVICE);
+        CameraCharacteristics characteristics = ShadowCameraCharacteristics.newCameraCharacteristics();
+        ShadowCameraCharacteristics metadata = Shadow.extract(characteristics);
+        metadata.set(CameraCharacteristics.FLASH_INFO_AVAILABLE, true);
+        shadowOf(cameras).addCamera("synthetic-light", characteristics);
+
+        AlertsScreen alerts = openAlerts();
+        cameras.setTorchMode("synthetic-light", true);
+        Fixture.idle();
+        assertTrue(alerts.isOn(AlertsScreen.LIGHT));
+
+        cameras.setTorchMode("synthetic-light", false);
+        Fixture.idle();
+        assertFalse(alerts.isOn(AlertsScreen.LIGHT));
+    }
+
+    @Test
+    public void alertsDistinguishUnavailableFromSuccessfulEmptyAndRecover() {
+        List<StatusBarNotification> original = NotifListener.fake;
+        NotifListener originalLive = NotifListener.live;
+        try {
+            NotifListener.fake = null;
+            NotifListener.live = null;
+            AlertsScreen screen = openAlerts();
+            assertEquals(0, screen.alerts.size());
+            assertNull(screen.last);
+            ArrayList<View> text = new ArrayList<>();
+            screen.view.findViewsWithText(text, "Alerts are unavailable", View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, text.size());
+            text.clear();
+            screen.view.findViewsWithText(text, "No alerts", View.FIND_VIEWS_WITH_TEXT);
+            assertTrue(text.isEmpty());
+
+            NotifListener.fake = new ArrayList<>();
+            screen.reload();
+            assertEquals(0, screen.alerts.size());
+            assertNull(screen.last);
+            screen.view.findViewsWithText(text, "No alerts", View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, text.size());
+
+            NotifListener.fake = original;
+            screen.reload();
+            assertEquals(original.size(), screen.alerts.size());
+        } finally {
+            NotifListener.fake = original;
+            NotifListener.live = originalLive;
+        }
     }
 
     static StatusBarNotification sbn(String pkg, int id, Notification n, int minutesAgo) {
@@ -401,6 +934,77 @@ public class M3Test {
         key(KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof HomeScreen);
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void settings_directActivationChangesClickedRowAndUpdatesItsSpokenValue() {
+        SettingsScreen s = openSettings();
+        assertSame(s.items.get(0), focus());
+        View card = s.items.get(1);
+        assertEquals("Home card, Next zman", card.getContentDescription().toString());
+
+        card.performClick();
+        assertEquals(1, a.prefs.getInt(HomeScreen.CARD_KEY, 0));
+        assertFalse(a.prefs.getBool(SettingsScreen.CLOCK_BOLD, false));
+        assertEquals("Home card, Off", card.getContentDescription().toString());
+    }
+
+    @Test
+    public void settings_clickingAnotherSettingCannotConfirmTheFocusedReset() {
+        SettingsScreen s = openSettings();
+        a.prefs.putString("review-synthetic-sentinel", "kept");
+        key(UP);
+        assertEquals("Reset Home", s.focused().label);
+        key(OK);
+        assertTrue(s.resetArmed);
+
+        s.items.get(2).performClick(); // Soft keys, not the still D-pad-focused Reset.
+        assertFalse(s.resetArmed);
+        assertEquals("kept", a.prefs.getString("review-synthetic-sentinel", ""));
+        assertTrue(a.prefs.getBool(SettingsScreen.SOFT_KEYS, false));
+        assertSame(s, a.top());
+    }
+
+    @Test
+    public void leavingTheLauncherCancelsAnArmedReset() {
+        SettingsScreen settings = openSettings();
+        a.prefs.putString("review-synthetic-sentinel", "kept");
+        key(UP);
+        assertEquals("Reset Home", settings.focused().label);
+        key(OK);
+        assertTrue(settings.resetArmed);
+
+        controller.pause().stop().start().resume();
+        Fixture.idle();
+
+        assertSame(settings, a.top());
+        assertFalse(settings.resetArmed);
+        assertEquals("Reset Home", settings.focused().label);
+        key(OK);
+        assertTrue(settings.resetArmed);
+        assertEquals("kept", a.prefs.getString("review-synthetic-sentinel", ""));
+    }
+
+    @Test
+    public void alertsRefreshUpdatesCivilAndHebrewHeadersAcrossSyntheticMidnight() {
+        TimeZone previous = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            AlertsScreen alerts = openAlerts();
+            LinearLayout header = (LinearLayout) ((LinearLayout) alerts.view).getChildAt(0);
+            TextView civil = (TextView) header.getChildAt(0);
+            TextView hebrew = (TextView) header.getChildAt(1);
+
+            alerts.refreshHeader(java.time.Instant.parse("2026-12-02T23:59:00Z").toEpochMilli());
+            assertEquals("Wed, Dec 2", civil.getText().toString());
+            String yesterday = hebrew.getText().toString();
+
+            alerts.refreshHeader(java.time.Instant.parse("2026-12-03T00:00:00Z").toEpochMilli());
+            assertEquals("Thu, Dec 3", civil.getText().toString());
+            assertFalse(yesterday.equals(hebrew.getText().toString()));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test
@@ -448,6 +1052,99 @@ public class M3Test {
     }
 
     @Test
+    public void staleHomeOptionsCannotRemoveTheLastAvailableShortcut() {
+        Fixture.hold(a, OK);
+        assertTrue(a.top() instanceof OptionsSheet);
+        assertStaleRemoveKeepsLastVisibleShortcut((Sheet) a.top());
+    }
+
+    @Test
+    public void staleSettingsHomeOptionsCannotRemoveTheLastAvailableShortcut() {
+        a.open(new ListScreen.Dock());
+        key(OK);
+        assertTrue(a.top() instanceof Sheet);
+        assertStaleRemoveKeepsLastVisibleShortcut((Sheet) a.top());
+    }
+
+    private void assertStaleRemoveKeepsLastVisibleShortcut(Sheet sheet) {
+        App keep = sheet.icon;
+        assertNotNull(keep);
+        int remove = rowOf(sheet, "Remove from home");
+        assertTrue(remove >= 0);
+        List<String> before = new ArrayList<>(a.model.arrange.dock);
+        Arrange savedBefore = new Arrange();
+        a.prefs.load(savedBefore);
+
+        for (App current : a.model.dock()) {
+            if (!current.key.equals(keep.key)) a.model.apps.remove(current.key);
+        }
+        a.model.notifyChanged();
+        assertEquals(List.of(keep), a.model.dock());
+        assertSame(sheet, a.top());
+
+        sheet.items.get(remove).performClick();
+        Fixture.idle();
+
+        assertEquals(List.of(keep), a.model.dock());
+        assertEquals(before, a.model.arrange.dock);
+        Arrange savedAfter = new Arrange();
+        a.prefs.load(savedAfter);
+        assertEquals(savedBefore.dock, savedAfter.dock);
+        assertNull(started());
+    }
+
+    @Test
+    public void returningShortcutDoesNotStealFocusFromAddWhileItStillExists() {
+        List<App> original = new ArrayList<>(a.model.dock());
+        assertEquals(4, original.size());
+        App third = original.get(2), fourth = original.get(3);
+        a.model.apps.remove(third.key);
+        a.model.apps.remove(fourth.key);
+        a.model.notifyChanged();
+        ListScreen.Dock dock = new ListScreen.Dock();
+        a.open(dock);
+        key(DOWN);
+        key(DOWN);
+        View oldAdd = focus();
+        assertEquals("Add an app", oldAdd.getContentDescription());
+
+        a.model.apps.put(third.key, third);
+        a.model.notifyChanged();
+        Fixture.idle();
+
+        View newAdd = dock.items.get(dock.items.size() - 1);
+        assertNotSame(oldAdd, newAdd);
+        assertSame(newAdd, focus());
+        assertEquals("Add an app", newAdd.getContentDescription());
+        assertNull(dock.rows.get(dock.rows.size() - 1).app);
+        key(OK);
+        assertTrue(a.top() instanceof ListScreen.Pick);
+        assertNull(started());
+    }
+
+    @Test
+    public void fullDockFallsBackToAnAppWhenAddIsNoLongerAvailable() {
+        List<App> original = new ArrayList<>(a.model.dock());
+        assertEquals(4, original.size());
+        App fourth = original.get(3);
+        a.model.apps.remove(fourth.key);
+        a.model.notifyChanged();
+        ListScreen.Dock dock = new ListScreen.Dock();
+        a.open(dock);
+        for (int i = 0; i < 3; i++) key(DOWN);
+        assertEquals("Add an app", focus().getContentDescription());
+
+        a.model.apps.put(fourth.key, fourth);
+        a.model.notifyChanged();
+        Fixture.idle();
+
+        assertEquals(4, dock.items.size());
+        assertSame(dock.items.get(3), focus());
+        assertSame(fourth, dock.rows.get(3).app);
+        assertNull(started());
+    }
+
+    @Test
     public void settings_homeApps_moveRemoveAndAddBack() {
         openSettings();
         for (int i = 0; i < 3; i++) key(DOWN);
@@ -464,8 +1161,16 @@ public class M3Test {
         assertEquals(AppRules.MESSAGES, a.model.dock().get(0).pkg);
         assertEquals(AppRules.PHONE, a.model.dock().get(1).pkg);
         assertSame(d, a.top());
+        // The options sheet closes before the move is saved. Focus must follow Phone
+        // after the resulting refill instead of remaining on the old index (Messages).
+        assertSame(d.items.get(1), focus());
+        key(OK);
+        Sheet reopened = (Sheet) a.top();
+        assertEquals(AppRules.PHONE, reopened.icon.pkg);
+        key(KeyEvent.KEYCODE_BACK);
+        assertSame(d.items.get(1), focus());
         // remove Calendar
-        key(UP);
+        key(UP); key(UP);
         Sheet r = (Sheet) (open(OK));
         int rm = rowOf(r, "Remove from home");
         for (int i = 0; i < rm; i++) key(DOWN);

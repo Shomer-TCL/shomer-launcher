@@ -32,14 +32,13 @@ final class Arrange {
     }
 
     /**
-     * Brings the layout up to date with what is installed now. New apps go to the end (first run: the
-     * Shomer order, then A-Z); apps that are gone leave the page list (they go to the end if they return).
-     * Dock places of missing apps are kept, so a switched-off Messages comes back to its own place.
+     * Adds newly available components to the saved layout (first run: Shomer order, then A-Z).
+     * Component availability is transient: policy, app updates, or reinstall can make it disappear.
+     * Keep page order, hidden state, and dock slots until the user changes or resets their layout;
+     * the live page, dock, search, and hidden-app views all filter against available components.
      */
     void sync(Collection<String> installed, Map<String, String> labels) {
         Set<String> now = new LinkedHashSet<>(installed);
-        order.retainAll(now);
-        hidden.retainAll(now);
         List<String> fresh = new ArrayList<>();
         for (String k : now) if (!order.contains(k)) fresh.add(k);
         fresh.sort(Comparator.<String>comparingInt(k -> rank(k)).thenComparing(k -> lower(labels.get(k), k)));
@@ -158,6 +157,50 @@ final class Arrange {
 
     void unpin(String key) {
         dock.remove(key);
+    }
+
+    /**
+     * A Home move is a preview. Package callbacks save the live layout even while the preview
+     * is open, so never put the temporary order in that layout before Place.
+     */
+    static final class DockPreview {
+        private final List<String> original;
+        private final List<String> originalShown;
+        private final List<String> preview;
+        final String key;
+
+        DockPreview(List<String> dock, List<String> shown, String key) {
+            original = new ArrayList<>(dock);
+            originalShown = new ArrayList<>(shown);
+            preview = new ArrayList<>(dock);
+            this.key = key;
+        }
+
+        boolean stillMatches(List<String> dock, List<String> shown) {
+            return original.equals(dock) && originalShown.equals(shown);
+        }
+
+        List<String> shown() {
+            List<String> out = new ArrayList<>(preview);
+            out.retainAll(originalShown);
+            return out;
+        }
+
+        void step(int delta) {
+            List<String> visible = shown();
+            int from = visible.indexOf(key), to = from + delta;
+            if (from < 0 || to < 0 || to >= visible.size()) return;
+            int i = preview.indexOf(key), j = preview.indexOf(visible.get(to));
+            preview.set(i, visible.get(to));
+            preview.set(j, key);
+        }
+
+        boolean place(List<String> dock, List<String> shown) {
+            if (!stillMatches(dock, shown)) return false;
+            dock.clear();
+            dock.addAll(preview);
+            return true;
+        }
     }
 
     /** Moves a dock app one place left (-1) or right (+1) among the dock entries. */

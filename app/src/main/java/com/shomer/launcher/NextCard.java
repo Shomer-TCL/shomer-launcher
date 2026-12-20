@@ -16,7 +16,9 @@ final class NextCard {
     private static final List<String> YOMTOV = Arrays.asList("Rosh Hashanah", "Yom Kippur", "Sukkot",
             "Shemini Atzeret", "Shemini Atzeret · Simchat Torah", "Pesach", "Shavuot");
 
-    static NextCard compute(long now, Zmanim.City city, TimeZone tz) {
+    static NextCard compute(long now, Zmanim.City city) {
+        // Select the event by the configured city's civil day, not the device clock.
+        TimeZone tz = TimeZone.getTimeZone(city.tz);
         Calendar c = Calendar.getInstance(tz);
         c.setTimeInMillis(now);
         Date today = c.getTime();
@@ -40,9 +42,13 @@ final class NextCard {
                 long sat = Zmanim.sun(city, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH), false);
                 if (sat > 0) return new NextCard(Icon.DARK_MODE, MOON, "Shabbat ends", "Shabbat", sat + 42 * 60_000L);
             }
-            if (now < sunset) {
-                return new NextCard(Icon.WB_TWILIGHT, SUN, "Sunset", hol != null ? hol : city.name, sunset);
-            }
+        }
+        long sunrise = Zmanim.sun(city, y, m, d, true);
+        if (sunrise > now) {
+            return new NextCard(Icon.WB_TWILIGHT, SUN, "Sunrise", hol != null ? hol : city.name, sunrise);
+        }
+        if (now < sunset) {
+            return new NextCard(Icon.WB_TWILIGHT, SUN, "Sunset", hol != null ? hol : city.name, sunset);
         }
         c.setTimeInMillis(now);
         c.add(Calendar.DAY_OF_MONTH, 1);

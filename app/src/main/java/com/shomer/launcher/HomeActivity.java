@@ -1,10 +1,14 @@
 package com.shomer.launcher;
 
 import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Bundle;
-import android.util.SparseBooleanArray;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -41,8 +45,14 @@ public class HomeActivity extends Activity {
     Model model;
     Prefs prefs;
 
-    private final SparseBooleanArray downSeen = new SparseBooleanArray();
-    private final SparseBooleanArray holdDone = new SparseBooleanArray();
+    private final KeyReleases releases = new KeyReleases();
+    private boolean bluetoothReceiverRegistered;
+    private boolean resumeScreen;
+    private final BroadcastReceiver bluetoothChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) refreshBluetoothTiles();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -106,6 +116,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onDestroy() {
         model.stop();
+        for (int i = stack.size() - 1; i >= 0; i--) stack.get(i).closed();
         super.onDestroy();
     }
 
@@ -117,9 +128,58 @@ public class HomeActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+        try {
+            // Bluetooth broadcasts can come from the privileged Bluetooth process, not system_server.
+            // Read the adapter on notification rather than trusting any broadcast-supplied state.
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothChanges, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(bluetoothChanges, filter);
+            bluetoothReceiverRegistered = true;
+        } catch (SecurityException ignored) {
+            // The tile can still query on resume and after a local request.
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        if (!hasFocus) releases.clear();
+        super.onWindowFocusChanged(hasFocus);
+    }
+
+    @Override
+    protected void onStop() {
+        releases.clear();
+        Screen screenOnTop = top();
+        if (screenOnTop != null) screenOnTop.hidden();
+        resumeScreen = true;
+        for (Screen screen : stack) {
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).pauseBluetooth();
+        }
+        if (bluetoothReceiverRegistered) {
+            unregisterReceiver(bluetoothChanges);
+            bluetoothReceiverRegistered = false;
+        }
+        super.onStop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         model.refresh();
+        if (resumeScreen) {
+            resumeScreen = false;
+            Screen screen = top();
+            if (screen != null) screen.shown();
+        }
+        refreshBluetoothTiles();
+    }
+
+    private void refreshBluetoothTiles() {
+        for (Screen screen : stack) {
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).refreshBluetooth();
+        }
     }
 
     // ---- the stack (thooton's open / close / replace / home) ----
@@ -139,7 +199,7 @@ public class HomeActivity extends Activity {
         if (below != null) {
             below.remember();
             below.hidden();
-            Screen.block(below.view, true);
+            below.block(true);
         }
         s.app = this;
         s.view = s.build();
@@ -153,8 +213,8 @@ public class HomeActivity extends Activity {
         gone.hidden();
         gone.closed();
         Screen back = top();
-        Screen.block(back.view, false);
-        show(back, back.restore());
+        back.block(false);
+        show(back, null, true);
     }
 
     void replace(Screen s) {
@@ -162,7 +222,7 @@ public class HomeActivity extends Activity {
             Screen gone = stack.remove(stack.size() - 1);
             gone.hidden();
             gone.closed();
-            Screen.block(top().view, false);
+            top().block(false);
         }
         open(s);
     }
@@ -176,11 +236,16 @@ public class HomeActivity extends Activity {
         }
         Screen h = top();
         if (h == null) return;
-        Screen.block(h.view, false);
+        h.block(false);
         show(h, h.first());
     }
 
     private void show(Screen s, View focus) {
+        show(s, focus, false);
+    }
+
+    private void show(Screen s, View focus, boolean restore) {
+        releases.clear(); // opening and closing a sheet still interrupts a held key
         content.removeAllViews();
         // An overlay keeps every screen below it down to the last full screen visible (dimmed by itself).
         int from = stack.size() - 1;
@@ -194,7 +259,8 @@ public class HomeActivity extends Activity {
         frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
         s.shown();
         // shown() may rebuild the rows: a remembered row that is gone gives way to what the screen keeps now
-        if (focus != null && !focus.isAttachedToWindow()) focus = s.restore();
+        // A full screen detaches the one underneath it. Restore only after reattaching.
+        if (restore || (focus != null && !focus.isAttachedToWindow())) focus = s.restore();
         View target = focus != null ? focus : s.first();
         Screen.focus(target);
         refreshKeys();
@@ -271,12 +337,17 @@ public class HomeActivity extends Activity {
                 || code == KeyEvent.KEYCODE_CALL || code == KeyEvent.KEYCODE_ENDCALL || digitOf(code) >= 0;
     }
 
+    void invalidateOk(Screen screen) {
+        releases.invalidate(screen, HomeActivity::isOk);
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         Screen s = top();
         if (s == null) return super.dispatchKeyEvent(e);
         int code = e.getKeyCode();
         if (s.key(e)) {
+            releases.discard(code, e.getDeviceId(), e.getDownTime());
             after();
             return true;
         }
@@ -291,21 +362,24 @@ public class HomeActivity extends Activity {
             return true;
         }
         if (!releaseKey(code)) return super.dispatchKeyEvent(e);
+        int device = e.getDeviceId();
+        long downTime = e.getDownTime();
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (e.getRepeatCount() == 0) {
-                downSeen.put(code, true);
-                holdDone.put(code, false);
-            } else if ((e.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0 && downSeen.get(code) && !holdDone.get(code)) {
-                holdDone.put(code, hold(s, code));
-                after();
+            if (e.isCanceled()) {
+                releases.discard(code, device, downTime);
+            } else if (e.getRepeatCount() == 0) {
+                releases.down(code, device, downTime, s, s.releaseTarget(code));
+            } else if (e.isLongPress()) {
+                KeyReleases.Press pending = releases.longPress(code, device, downTime, s, s.releaseTarget(code));
+                if (pending != null) {
+                    pending.handledHold(hold(s, code));
+                    after();
+                }
             }
             return true;
         }
         if (e.getAction() == KeyEvent.ACTION_UP) {
-            boolean act = downSeen.get(code) && !holdDone.get(code) && !e.isCanceled();
-            downSeen.put(code, false);
-            holdDone.put(code, false);
-            if (act) press(s, code);
+            if (releases.up(code, device, downTime, s, s.releaseTarget(code), e.isCanceled())) press(s, code);
             after();
         }
         return true;

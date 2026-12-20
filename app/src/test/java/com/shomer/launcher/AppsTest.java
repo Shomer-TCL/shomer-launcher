@@ -60,7 +60,7 @@ public class AppsTest {
         assertSame(s.items.get(s.index - s.page * s.perPage()), f);
         assertTrue(f.isShown());
         assertTrue(f.isFocused());
-        assertEquals(s.shown.get(s.index).label, f.getContentDescription());
+        assertEquals(s.shown.get(s.index).accessibilityLabel(), f.getContentDescription());
     }
 
     /** From every app, every D-pad key lands on an app; together they reach all of them. */
@@ -82,6 +82,19 @@ public class AppsTest {
     }
 
     @Test
+    public void anOldDrawerGridViewCannotLaunchAnAppAtItsReusedIndex() {
+        AppsScreen s = open(AppsScreen.GRID);
+        View old = s.items.get(1);
+        Fixture.key(a, KeyEvent.KEYCODE_POUND);
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertTrue(s.items.get(1) != old);
+        old.performClick();
+        Fixture.idle();
+        assertTrue(shadowOf(a).getNextStartedActivity() == null);
+        assertSame(s, a.top());
+    }
+
+    @Test
     public void grid_opensFromHome_onFirstApp_withMockupKeysAndPages() {
         AppsScreen s = open(AppsScreen.GRID);
         assertEquals(12, s.shown.size());
@@ -96,6 +109,19 @@ public class AppsTest {
         View badge = s.items.get(1).findViewWithTag("badge");
         assertEquals(View.VISIBLE, badge.getVisibility());
         assertEquals("4", ((TextView) badge).getText().toString());
+    }
+
+    @Test
+    public void drawerBadgeIsDescribedInGridAndListWithoutExposingAnExactCappedCount() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App email = s.shown.get(1);
+        assertEquals("Email", email.label);
+        assertEquals("Email, 4 notifications", s.items.get(1).getContentDescription());
+        Fixture.key(a, KeyEvent.KEYCODE_POUND);
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertEquals("Email, 4 notifications", s.items.get(1).getContentDescription());
+        email.badge = 100;
+        assertEquals("Email, more than 99 notifications", email.accessibilityLabel());
     }
 
     @Test
@@ -224,10 +250,62 @@ public class AppsTest {
     }
 
     @Test
+    public void emptyGridAndBigHaveAKeypadStopAndRecoverWhenAppsReturn() {
+        for (int mode : new int[]{AppsScreen.GRID, AppsScreen.BIG}) {
+            AppsScreen s = open(mode);
+            var saved = new java.util.LinkedHashMap<>(a.model.apps);
+            try {
+                a.model.apps.clear();
+                a.model.notifyChanged();
+                Fixture.idle();
+
+                assertEquals("No apps available", s.emptyMessage.getText().toString());
+                assertSame(s.emptyMessage, Fixture.focused(a));
+                assertTrue(s.items.isEmpty());
+                assertArrayEquals(new String[]{"Home", "", ""}, a.softKeyLabels());
+                Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
+                assertSame(s.emptyMessage, Fixture.focused(a));
+                Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+                assertEquals(null, shadowOf(a).getNextStartedActivity());
+            } finally {
+                a.model.apps.putAll(saved);
+                a.model.notifyChanged();
+                Fixture.idle();
+            }
+            assertEquals(null, s.emptyMessage);
+            assertFocusOnIndex(s);
+        }
+    }
+
+    @Test
+    public void emptyUnfilteredListKeepsItsFilterFocusAndExplainsTheEmptyState() {
+        AppsScreen s = open(AppsScreen.LIST);
+        var saved = new java.util.LinkedHashMap<>(a.model.apps);
+        try {
+            a.model.apps.clear();
+            a.model.notifyChanged();
+            Fixture.idle();
+
+            assertSame(s.filterBar, Fixture.focused(a));
+            assertEquals("No apps available", s.emptyMessage.getText().toString());
+            assertTrue(!s.emptyMessage.isFocusable());
+            assertEquals("No apps available", s.filterBar.getContentDescription());
+        } finally {
+            a.model.apps.putAll(saved);
+            a.model.notifyChanged();
+            Fixture.idle();
+        }
+        assertEquals(null, s.emptyMessage);
+        assertFocusOnIndex(s);
+    }
+
+    @Test
     public void list_noMatch_focusStaysOnTheFilterBar() {
         AppsScreen s = open(AppsScreen.LIST);
         for (int i = 0; i < 5; i++) Fixture.key(a, KeyEvent.KEYCODE_9);
         assertEquals(0, s.shown.size());
+        assertEquals("No matching apps", s.emptyMessage.getText().toString());
+        assertEquals("No matching apps, 99999", s.filterBar.getContentDescription());
         assertSame(s.filterBar, Fixture.focused(a));
         for (int d : DIRS) {
             Fixture.key(a, d);
@@ -239,6 +317,11 @@ public class AppsTest {
         Fixture.key(a, KeyEvent.KEYCODE_BACK);
         assertEquals(4, s.filter.length());
         assertEquals(0, a.focusRescues);
+        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertEquals(AppsScreen.LIST, s.mode);
+        assertEquals("", s.filter);
+        assertEquals(null, s.emptyMessage);
+        assertFocusOnIndex(s);
     }
 
     @Test
@@ -256,6 +339,129 @@ public class AppsTest {
         assertEquals(was, s.shown.get(s.index).key);
         assertFocusOnIndex(s);
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void okHeldAcrossPackageRemovalNeverLaunchesTheFallbackApp() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App gone = s.focusedApp();
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        a.model.apps.remove(gone.key);
+        a.model.notifyChanged();
+        assertTrue(!gone.key.equals(s.focusedApp().key));
+        assertFocusOnIndex(s);
+
+        a.dispatchKeyEvent(new KeyEvent(t, t + 50, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull("fresh OK still opens the focused app", shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
+    public void moveFromOpenOptionsDoesNotPickTheFallbackAfterPackageRemoval() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App gone = s.focusedApp();
+        Fixture.hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(a.top() instanceof OptionsSheet);
+        a.model.apps.remove(gone.key);
+        a.model.notifyChanged();
+        assertTrue(!gone.key.equals(s.focusedApp().key));
+
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER); // Move on the original app's sheet
+        assertSame(s, a.top());
+        assertTrue(!s.moving());
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
+    public void stalePinFromOpenOptionsCannotReplaceAnAvailableHomeApp() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App gone = s.focusedApp();
+        assertTrue(!a.model.arrange.dockHas(gone.key));
+        assertEquals(4, a.model.arrange.dock.size());
+        List<String> before = new ArrayList<>(a.model.arrange.dock);
+        Arrange beforeSaved = new Arrange();
+        a.prefs.load(beforeSaved);
+
+        Fixture.hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        OptionsSheet sheet = (OptionsSheet) a.top();
+        a.model.apps.remove(gone.key);
+        a.model.notifyChanged();
+        assertSame(sheet, a.top());
+
+        int pin = -1;
+        for (int i = 0; i < sheet.rows.size(); i++) {
+            if ("Pin to home".equals(sheet.rows.get(i).text)) pin = i;
+        }
+        assertTrue(pin >= 0);
+        sheet.items.get(pin).performClick();
+        Fixture.idle();
+
+        assertEquals(before, a.model.arrange.dock);
+        Arrange afterSaved = new Arrange();
+        a.prefs.load(afterSaved);
+        assertEquals(beforeSaved.dock, afterSaved.dock);
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
+    public void incomingBadgeKeepsTheMovePreviewAndPlaceDoesNotOpenTheApp() {
+        AppsScreen s = open(AppsScreen.GRID);
+        App movingApp = s.focusedApp();
+        Fixture.hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER); // Move
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        int destination = s.index;
+        assertTrue(s.moving());
+        assertEquals(movingApp.key, s.focusedApp().key);
+
+        int oldBadge = movingApp.badge;
+        NotifListener.fake.add(Fixture.notif(movingApp.pkg, 80, "Synthetic update", "", 1));
+        a.model.badges();
+        assertEquals(oldBadge + 1, movingApp.badge);
+        assertTrue(s.moving());
+        assertEquals(destination, s.index);
+        assertEquals(movingApp.key, s.focusedApp().key);
+        assertFocusOnIndex(s);
+        assertEquals("Place", a.softKeyLabels()[1]);
+
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(!s.moving());
+        assertEquals(movingApp.key, a.model.pages().get(destination).key);
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
+    public void okHeldAcrossSameComponentRebuildStillOpensIt() {
+        AppsScreen s = open(AppsScreen.GRID);
+        String wanted = s.focusedApp().key;
+        View before = Fixture.focused(a);
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        a.model.notifyChanged(); // badge repaint, same component
+        assertEquals(wanted, s.focusedApp().key);
+        assertTrue(before != Fixture.focused(a));
+        assertFocusOnIndex(s);
+
+        a.dispatchKeyEvent(new KeyEvent(t, t + 50, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        Intent launch = shadowOf(a).getNextStartedActivity();
+        assertNotNull(launch);
+        assertEquals(wanted, launch.getComponent().flattenToShortString());
+    }
+
+    @Test
+    public void staleBackReleaseDoesNotCloseAReplacementScreen() {
+        open(AppsScreen.GRID);
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0));
+        AppsScreen next = new AppsScreen(AppsScreen.BIG);
+        a.replace(next);
+        a.dispatchKeyEvent(new KeyEvent(t, t + 50, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
+        assertSame(next, a.top());
+        assertFocusOnIndex(next);
+        Fixture.key(a, KeyEvent.KEYCODE_BACK);
+        assertTrue(a.top() instanceof HomeScreen);
     }
 
     @Test

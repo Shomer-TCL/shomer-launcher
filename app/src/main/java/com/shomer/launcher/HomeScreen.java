@@ -125,7 +125,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         rp.leftMargin = Look.px(9);
         k.addView(right, rp);
         card = k;
-        card.setOnClickListener(v -> ok());
+        card.setOnClickListener(v -> { if (dockMove == null) Launch.calendar(app); });
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.setMargins(Look.px(10), Look.px(12), Look.px(10), 0);
         col.addView(card, cp);
@@ -158,10 +158,22 @@ final class HomeScreen extends Screen implements Model.Listener {
     private void fillDock() {
         View had = view == null ? null : view.findFocus();
         int hadIndex = dockItems.indexOf(had);
+        String hadKey = hadIndex >= 0 ? dockApps.get(hadIndex).key : rememberedDockKey;
+        List<App> live = app.model.dock();
+        List<String> liveKeys = dockKeys(live);
+        if (dockMove != null && !dockMove.stillMatches(app.model.arrange.dock, liveKeys)) {
+            dockMove = null;
+            app.invalidateOk(this);
+        }
+        List<App> apps = live;
+        if (dockMove != null) {
+            apps = new ArrayList<>();
+            for (String key : dockMove.shown()) apps.add(app.model.apps.get(key));
+        }
+        moving = dockMove == null ? -1 : dockMove.shown().indexOf(dockMove.key);
         dock.removeAllViews();
         dockItems.clear();
         dockApps.clear();
-        List<App> apps = app.model.dock();
         boolean spread = apps.size() > 1;
         for (int i = 0; i < apps.size(); i++) {
             App a = apps.get(i);
@@ -188,15 +200,52 @@ final class HomeScreen extends Screen implements Model.Listener {
                 it.setScaleY(1.06f);
                 it.setTranslationY(-Look.px(3));
             }
-            final int idx = i;
-            it.setOnClickListener(v -> openDock(idx));
+            it.setContentDescription(a.accessibilityLabel());
+            it.setOnClickListener(v -> {
+                if (dockMove != null) return;
+                App current = app.model.apps.get(a.key);
+                if (current != null && app.model.arrange.dockHas(a.key)) Launch.app(app, current);
+            });
             dock.addView(it, new LinearLayout.LayoutParams(Look.px(53), -2));
             if (spread && i < apps.size() - 1) dock.addView(new View(app), new LinearLayout.LayoutParams(0, 1, 1));
             dockItems.add(it);
             dockApps.add(a);
         }
-        if (!spread) dock.setGravity(Gravity.CENTER_HORIZONTAL);
-        if (hadIndex >= 0 && !dockItems.isEmpty()) Screen.focus(dockItems.get(Math.min(hadIndex, dockItems.size() - 1)));
+        dock.setGravity(Gravity.CENTER_HORIZONTAL);
+        int keep = dockIndex(dockMove == null ? hadKey : dockMove.key);
+        if (hadIndex >= 0 && app.top() == this) {
+            if (keep < 0) app.invalidateOk(this);
+            if (keep >= 0) Screen.focus(dockItems.get(keep));
+            else if (!dockItems.isEmpty()) Screen.focus(dockItems.get(Math.min(hadIndex, dockItems.size() - 1)));
+            else Screen.focus(first());
+        }
+    }
+
+    private static List<String> dockKeys(List<App> apps) {
+        List<String> keys = new ArrayList<>();
+        for (App a : apps) keys.add(a.key);
+        return keys;
+    }
+
+    private int dockIndex(String key) {
+        for (int i = 0; i < dockApps.size(); i++) if (dockApps.get(i).key.equals(key)) return i;
+        return -1;
+    }
+
+    private String rememberedDockKey;
+
+    @Override
+    void remember() {
+        super.remember();
+        int i = dockItems.indexOf(view.findFocus());
+        rememberedDockKey = i < 0 ? null : dockApps.get(i).key;
+    }
+
+    @Override
+    View restore() {
+        int i = dockIndex(rememberedDockKey);
+        if (i >= 0 && app.top() == this) return dockItems.get(i);
+        return super.restore();
     }
 
     private void openDock(int i) {
@@ -263,7 +312,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         card.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
             Zmanim.City city = city();
-            NextCard nc = NextCard.compute(now, city, tz);
+            NextCard nc = NextCard.compute(now, city);
             cardIcon.setText(String.valueOf(nc.glyph));
             cardIcon.setTextColor(nc.color);
             cardTitle.setText(nc.title);
@@ -287,7 +336,8 @@ final class HomeScreen extends Screen implements Model.Listener {
         AlarmManager.AlarmClockInfo i = am.getNextAlarmClock();
         if (i == null) return 0;
         long t = i.getTriggerTime();
-        return t - now() < 24 * 3_600_000L ? t : 0; // only an alarm within a day, as on the mockup
+        long until = t - now();
+        return until > 0 && until < 24 * 3_600_000L ? t : 0; // only an alarm within a day, as on the mockup
     }
 
     @Override
@@ -301,50 +351,59 @@ final class HomeScreen extends Screen implements Model.Listener {
     @Override
     String[] keys() {
         if (moving >= 0) return new String[]{"Cancel", "Place", ""};
-        return new String[]{"Alerts", "Open", "Apps"};
+        String center = dockItems.isEmpty() && card.getVisibility() != View.VISIBLE ? "" : "Open";
+        return new String[]{"Alerts", center, "Apps"};
     }
 
     private int lastDock = 1;
+    private String lastDockKey;
 
     /** The dock place being moved (hold OK, Move), or -1. Left/Right carry it; OK places; Back cancels. */
     int moving = -1;
-    private java.util.List<String> dockBefore;
+    private Arrange.DockPreview dockMove;
 
-    void startMove(int i) {
-        if (i < 0 || i >= dockApps.size()) return;
-        dockBefore = new java.util.ArrayList<>(app.model.arrange.dock);
-        moving = i;
+    private void startMove(String key) {
+        List<String> shown = dockKeys(app.model.dock());
+        if (!shown.contains(key) || shown.size() < 2) {
+            Launch.toast(app, "App is no longer on Home");
+            return;
+        }
+        dockMove = new Arrange.DockPreview(app.model.arrange.dock, shown, key);
         fillDock();
-        Screen.focus(dockItems.get(i));
+        Screen.focus(firstMoveTarget(key));
         app.refreshKeys();
+    }
+
+    private View firstMoveTarget(String key) {
+        int at = dockIndex(key);
+        return at < 0 ? first() : dockItems.get(at);
     }
 
     private void stepMove(int delta) {
-        int j = moving + delta;
-        if (j < 0 || j >= dockApps.size()) return;
-        java.util.List<String> d = app.model.arrange.dock;
-        int ia = d.indexOf(dockApps.get(moving).key), ib = d.indexOf(dockApps.get(j).key);
-        if (ia < 0 || ib < 0) return;
-        String x = d.get(ia);
-        d.set(ia, d.get(ib));
-        d.set(ib, x);
-        moving = j;
+        if (dockMove == null) return;
+        String key = dockMove.key;
+        dockMove.step(delta);
         fillDock();
-        Screen.focus(dockItems.get(j));
+        Screen.focus(firstMoveTarget(key));
     }
 
     void endMove(boolean place) {
-        if (moving < 0) return;
-        int at = moving;
-        moving = -1;
-        if (!place && dockBefore != null) {
-            app.model.arrange.dock.clear();
-            app.model.arrange.dock.addAll(dockBefore);
-        }
-        dockBefore = null;
-        app.model.save(); // tells Home (and Apps) to redraw
-        if (!dockItems.isEmpty()) Screen.focus(dockItems.get(Math.min(at, dockItems.size() - 1)));
+        if (dockMove == null) return;
+        Arrange.DockPreview move = dockMove;
+        dockMove = null;
+        if (place && move.place(app.model.arrange.dock, dockKeys(app.model.dock()))) app.model.save();
+        else fillDock();
+        Screen.focus(firstMoveTarget(move.key));
         app.refreshKeys();
+    }
+
+    @Override
+    Object releaseTarget(int keyCode) {
+        if (!HomeActivity.isOk(keyCode)) return super.releaseTarget(keyCode);
+        if (dockMove != null) return "move:" + dockMove.key + ":" + moving;
+        View f = view == null ? null : view.findFocus();
+        int i = dockItems.indexOf(f);
+        return i < 0 ? f : "open:" + dockApps.get(i).key;
     }
 
     @Override
@@ -366,11 +425,18 @@ final class HomeScreen extends Screen implements Model.Listener {
                 else if (e.getRepeatCount() == 0) apps();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (i >= 0) lastDock = i;
+                if (i >= 0) {
+                    lastDock = i;
+                    lastDockKey = dockApps.get(i).key;
+                }
                 if (card.getVisibility() == View.VISIBLE) Screen.focus(card);
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (f == card && !dockItems.isEmpty()) Screen.focus(dockItems.get(Math.min(lastDock, dockItems.size() - 1)));
+                if (f == card && !dockItems.isEmpty()) {
+                    int recalled = dockIndex(lastDockKey);
+                    int target = recalled >= 0 ? recalled : Math.min(lastDock, dockItems.size() - 1);
+                    Screen.focus(dockItems.get(target));
+                }
                 return true;
             default:
                 return false;
@@ -383,7 +449,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         View f = view.findFocus();
         int i = dockItems.indexOf(f);
         if (i >= 0) openDock(i);
-        else if (f == card) Launch.pkg(app, AppRules.CALENDAR);
+        else if (f == card) Launch.calendar(app);
     }
 
     /** Hold OK on a dock app: its options (move, rename, remove from home). */
@@ -393,7 +459,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         int i = dockItems.indexOf(view.findFocus());
         if (i < 0) return true;
         App a = dockApps.get(i);
-        app.open(new OptionsSheet(a, i, dockApps.size() > 1 ? () -> startMove(i) : null, true));
+        app.open(new OptionsSheet(a, i, dockApps.size() > 1 ? () -> startMove(a.key) : null, true));
         return true;
     }
 

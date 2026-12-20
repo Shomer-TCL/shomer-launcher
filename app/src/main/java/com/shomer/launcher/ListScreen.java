@@ -19,12 +19,16 @@ import java.util.List;
  */
 abstract class ListScreen extends Screen implements Model.Listener {
 
+    enum Action { ADD_APP }
+
     static final class Row {
+        final Object key;
         final App app;
         final char glyph;
         final String text, value;
         final Runnable run;
-        Row(App app, char glyph, String text, String value, Runnable run) {
+        Row(Object key, App app, char glyph, String text, String value, Runnable run) {
+            this.key = key;
             this.app = app; this.glyph = glyph; this.text = text; this.value = value; this.run = run;
         }
     }
@@ -41,8 +45,10 @@ abstract class ListScreen extends Screen implements Model.Listener {
     String okLabel() { return "Select"; }
     String empty() { return "Nothing here"; }
 
-    void add(App a, String text, String value, Runnable run) { rows.add(new Row(a, (char) 0, text, value, run)); }
-    void add(char glyph, String text, String value, Runnable run) { rows.add(new Row(null, glyph, text, value, run)); }
+    void add(App a, String text, String value, Runnable run) { rows.add(new Row(a.key, a, (char) 0, text, value, run)); }
+    void add(Action action, char glyph, String text, String value, Runnable run) {
+        rows.add(new Row(action, null, glyph, text, value, run));
+    }
 
     @Override
     View build() {
@@ -69,13 +75,22 @@ abstract class ListScreen extends Screen implements Model.Listener {
         return col;
     }
 
-    /** Builds the rows again, keeping the focus at the same place in the list. */
+    /** Builds the rows again, keeping the same app or action focused when it remains in the list. */
     void refill() {
         View f = view == null ? null : view.findFocus();
         int fi = items.indexOf(f);
         if (fi >= 0) at = fi;
+        Object selected = at >= 0 && at < rows.size() ? rows.get(at).key : null;
         rows.clear();
         fill();
+        if (selected != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                if (selected.equals(rows.get(i).key)) {
+                    at = i;
+                    break;
+                }
+            }
+        }
         titleV.setText(title());
         metaV.setText(meta());
         box.removeAllViews();
@@ -113,9 +128,11 @@ abstract class ListScreen extends Screen implements Model.Listener {
                 t.setTypeface(Look.face(fo ? 500 : 400));
                 val.setTextColor(fo ? 0xFFFFFFFF : Look.DIM);
             });
-            v.setContentDescription(r.text);
-            final int idx = i;
-            v.setOnClickListener(x -> run(idx));
+            v.setContentDescription(RenderedRow.describe(r.text, r.value));
+            v.setOnClickListener(x -> {
+                int at = RenderedRow.currentIndex(items, x, app.top() == this);
+                if (at >= 0) run(at);
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Look.px(34));
             lp.setMargins(Look.px(8), 0, Look.px(8), Look.px(4));
             box.addView(v, lp);
@@ -187,7 +204,7 @@ abstract class ListScreen extends Screen implements Model.Listener {
                 final int place = i;
                 add(a, a.label, "" + (i + 1), () -> options(d, place));
             }
-            if (d.size() < Arrange.DOCK_MAX) add(Icon.PUSH_PIN, "Add an app", "", () -> app.open(new Pick()));
+            if (d.size() < Arrange.DOCK_MAX) add(Action.ADD_APP, Icon.PUSH_PIN, "Add an app", "", () -> app.open(new Pick()));
         }
 
         /** Swaps two dock apps by key (the dock may also hold apps not installed now). */
@@ -209,7 +226,9 @@ abstract class ListScreen extends Screen implements Model.Listener {
             s.meta = "Home · place " + (place + 1);
             if (place > 0) s.add(Icon.KEYBOARD_ARROW_UP, "Move up", () -> swap(a.key, d.get(place - 1).key));
             if (place < n - 1) s.add(Icon.KEYBOARD_ARROW_DOWN, "Move down", () -> swap(a.key, d.get(place + 1).key));
-            if (n > 1) s.add(Icon.CLOSE, "Remove from home", () -> { app.model.arrange.unpin(a.key); app.model.save(); });
+            if (n > 1) s.add(Icon.CLOSE, "Remove from home", () -> {
+                if (!app.model.removeFromDock(a.key)) Launch.toast(app, "That shortcut can’t be removed now");
+            });
             s.add(Icon.EDIT, "Rename", () -> app.open(new TextEntry("Rename", a.label, "Save", name -> app.model.rename(a, name))));
             app.open(s);
         }
@@ -225,9 +244,12 @@ abstract class ListScreen extends Screen implements Model.Listener {
             for (App a : app.model.reachable()) {
                 if (app.model.arrange.dockHas(a.key)) continue;
                 add(a, a.label, "", () -> {
-                    if (app.model.arrange.pin(a.key)) app.model.save();
-                    else Launch.toast(app, "Home is full");
-                    app.close();
+                    if (app.model.arrange.pin(a.key)) {
+                        app.model.save();
+                        app.close();
+                    } else {
+                        Launch.toast(app, "Home is full");
+                    }
                 });
             }
         }

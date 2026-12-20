@@ -17,3 +17,11 @@ run-tests.sh runs JUnit in a plain JVM, because the build machine refuses loopba
 which Gradle's own test workers need. On a normal machine `gradle testDebugUnitTest` works too.
 
 Status: not yet tested on a real Flip.
+
+## Standalone suite checks
+
+See the [app compatibility and setup table](docs/standalone-compatibility.md) and
+[pending Flip 2 acceptance checklist](docs/flip2-final-checklist.md). The table
+records configured minimum API levels, not a claim that an APK passed hardware
+testing. Use only the intended Shomer build variant; final release signing and
+the physical-device pass remain separate.

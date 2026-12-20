@@ -37,6 +37,13 @@ final class Model {
     private final List<Listener> listeners = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean started;
+    private final Runnable refreshPackages = () -> {
+        if (started) refresh();
+    };
+    private final Runnable refreshAlerts = () -> {
+        if (started) alertsChanged();
+    };
+    private final Runnable notificationChanges = () -> main.post(refreshAlerts);
 
     Model(Context c, Prefs prefs) {
         this.c = c;
@@ -61,7 +68,7 @@ final class Model {
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            refresh();
+            if (started) refresh();
         }
     };
 
@@ -76,7 +83,7 @@ final class Model {
     };
 
     private void post() {
-        main.post(this::refresh);
+        if (started) main.post(refreshPackages);
     }
 
     void start() {
@@ -91,17 +98,18 @@ final class Model {
         c.registerReceiver(packages, f);
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.registerCallback(launcherCb, main); } catch (RuntimeException ignored) {}
-        NotifListener.onChange = () -> main.post(this::alertsChanged);
+        NotifListener.onChange = notificationChanges;
         NotifListener.rebind(c);
     }
 
     void stop() {
         if (!started) return;
         started = false;
+        main.removeCallbacksAndMessages(null);
         try { c.unregisterReceiver(packages); } catch (IllegalArgumentException ignored) {}
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.unregisterCallback(launcherCb); } catch (RuntimeException ignored) {}
-        NotifListener.onChange = null;
+        if (NotifListener.onChange == notificationChanges) NotifListener.onChange = null;
     }
 
     void refresh() {
@@ -201,9 +209,17 @@ final class Model {
         notifyChanged();
     }
 
+    boolean removeFromDock(String key) {
+        if (!apps.containsKey(key) || !arrange.dockHas(key) || dock().size() <= 1) return false;
+        arrange.unpin(key);
+        save();
+        return true;
+    }
+
     void rename(App a, String name) {
-        prefs.rename(a.key, name);
-        a.label = name == null || name.trim().isEmpty() ? a.realLabel : name.trim();
+        String label = prefs.rename(a.key, name);
+        App current = apps.get(a.key);
+        if (current != null) current.label = label.isEmpty() ? current.realLabel : label;
         notifyChanged();
     }
 }

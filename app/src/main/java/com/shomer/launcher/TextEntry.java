@@ -1,12 +1,15 @@
 package com.shomer.launcher;
 
 import android.content.Context;
+import android.icu.text.BreakIterator;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.util.Locale;
 
 /**
  * Typing on the keypad (multi-tap), for Rename and for a reply to an alert. 2-9 cycle their letters, then
@@ -143,8 +146,10 @@ final class TextEntry extends Screen {
 
     @Override
     boolean star() {
+        // Advance from the displayed mode; committing a pending initial may itself lower the case.
+        int next = (caseMode + 1) % CASE.length;
         commit();
-        caseMode = (caseMode + 1) % CASE.length;
+        caseMode = next;
         draw();
         return true;
     }
@@ -176,7 +181,10 @@ final class TextEntry extends Screen {
         if (text.length() == 0) return false; // empty: Back cancels
         pending = -1;
         view.removeCallbacks(commitLater);
-        text.setLength(text.length() - 1);
+        // Delete a displayed character as a unit, including its marks or joined emoji.
+        BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
+        characters.setText(text.toString());
+        text.setLength(Math.max(0, characters.preceding(text.length())));
         draw();
         return true;
     }

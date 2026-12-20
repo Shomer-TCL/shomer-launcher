@@ -1,5 +1,6 @@
 package com.shomer.launcher;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -79,6 +80,17 @@ public class LogicTest {
     }
 
     @Test
+    public void t9CombiningMarksKeepCanonicalNameBoundariesAndFullHighlights() {
+        assertArrayEquals(new int[]{0, 4}, T9.match("Caf\u00e9teria", "2233"));
+        assertArrayEquals(new int[]{0, 5}, T9.match("Cafe\u0301teria", "2233"));
+        assertEquals(null, T9.match("Caf\u00e9teria", "83742"));
+        assertEquals(null, T9.match("Cafe\u0301teria", "83742"));
+        assertArrayEquals(new int[]{6, 5}, T9.match("Cafe\u0301 Teria", "83742"));
+        assertArrayEquals(new int[]{4, 5}, T9.match("Ab-\u0301Teria", "83742"));
+        assertArrayEquals(new int[]{1, 5}, T9.match("\u0301Teria", "83742"));
+    }
+
+    @Test
     public void t9_matchesNameAndWordStarts_bestFirst() {
         assertEquals('2', T9.digit('C'));
         assertEquals('9', T9.digit('z'));
@@ -91,6 +103,9 @@ public class LogicTest {
         assertEquals(8, m[0]);
         assertEquals(null, T9.match("Clock", "22"));
         assertEquals(null, T9.match("Ab Cd", "2223")); // never across words
+        assertEquals(null, T9.match("Ab\tCd", "2223"));
+        assertEquals(null, T9.match("Ab\u00a0Cd", "2223"));
+        assertEquals(null, T9.match("Ab\u05d0Cd", "2223"));
         List<App> apps = new ArrayList<>();
         for (String n : new String[]{"Camera", "Phone", "Calendar", "My Calc", "Calculator", "Clock"}) apps.add(app(n));
         List<String> got = new ArrayList<>();

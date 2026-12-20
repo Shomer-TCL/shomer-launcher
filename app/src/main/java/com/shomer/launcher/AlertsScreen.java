@@ -49,6 +49,7 @@ final class AlertsScreen extends Screen {
 
     /** The D-pad stops, in walk order; tests read them. */
     final List<View> tiles = new ArrayList<>();
+    private int lastTile;
     View bright;
     final List<View> alerts = new ArrayList<>();
     /** Clear all, or the "turn on alerts" row when access is missing; null when there is neither. */
@@ -57,9 +58,20 @@ final class AlertsScreen extends Screen {
     boolean access;
 
     private final boolean[] on = new boolean[5];
+    private final BluetoothTile bluetooth = new BluetoothTile();
+    private final Runnable bluetoothTimeout = () -> {
+        if (bluetooth.finishWait(bluetoothAdapter()) && app.top() == this) {
+            Launch.toast(app, "Bluetooth change not confirmed");
+        }
+        syncBluetoothTile();
+        paintTiles();
+    };
     private final List<TextView> tileNames = new ArrayList<>();
     private LinearLayout alertBox;
     private TextView count;
+    private TextView civilDate;
+    private TextView hebrewDate;
+    private final Runnable headerTicker = this::refreshAndPlanHeader;
     private Bar bar;
     private ScrollView scroll;
     private String torchId;
@@ -86,13 +98,12 @@ final class AlertsScreen extends Screen {
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.BOTTOM);
         top.setPadding(Look.px(12), 0, Look.px(12), Look.px(5));
-        TimeZone tz = TimeZone.getDefault();
-        SimpleDateFormat d = new SimpleDateFormat("EEE, MMM d", Locale.US);
-        d.setTimeZone(tz);
-        Date now = new Date();
-        top.addView(Look.text(c, d.format(now), 14, 600, Look.TX), new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(Look.text(c, Hebrew.english(Hebrew.of(now, tz)), 11, 400, Look.DIM));
+        civilDate = Look.text(c, "", 14, 600, Look.TX);
+        hebrewDate = Look.text(c, "", 11, 400, Look.DIM);
+        top.addView(civilDate, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(hebrewDate);
         root.addView(top);
+        refreshHeader(System.currentTimeMillis());
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -142,7 +153,7 @@ final class AlertsScreen extends Screen {
         bp.rightMargin = Look.px(8);
         br.addView(bar, bp);
         br.addView(Look.icon(c, Icon.BRIGHTNESS_HIGH, 15, Look.DIM));
-        br.setContentDescription("Brightness");
+        br.setContentDescription("Brightness unavailable");
         bright = br;
         LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(-1, Look.px(24));
         brp.setMargins(Look.px(8), Look.px(7), Look.px(8), 0);
@@ -177,20 +188,59 @@ final class AlertsScreen extends Screen {
             WifiManager w = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             on[WIFI] = w != null && w.isWifiEnabled();
         } catch (RuntimeException e) { on[WIFI] = false; }
-        try {
-            BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter();
-            on[BT] = b != null && b.isEnabled();
-        } catch (RuntimeException e) { on[BT] = false; }
+        bluetooth.refresh(bluetoothAdapter());
+        syncBluetoothTile();
         on[LIGHT] = torchOn;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         on[VIBRATE] = am != null && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         on[DND] = nm != null && nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
-        if (bar != null) bar.level = brightness();
+        if (bar != null) showBrightness(brightness());
         paintTiles();
     }
 
     boolean isOn(int k) { return on[k]; }
+
+    void refreshBluetooth() {
+        bluetooth.refresh(bluetoothAdapter());
+        syncBluetoothTile();
+        paintTiles();
+    }
+
+    void pauseBluetooth() {
+        if (view != null) view.removeCallbacks(bluetoothTimeout);
+        bluetooth.finishWait(bluetoothAdapter());
+    }
+
+    private void syncBluetoothTile() {
+        on[BT] = bluetooth.on();
+        tiles.get(BT).setContentDescription("Bluetooth, " + bluetooth.stateLabel());
+    }
+
+    private static BluetoothTile.Adapter bluetoothAdapter() {
+        BluetoothAdapter platform;
+        try {
+            platform = BluetoothAdapter.getDefaultAdapter();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (platform == null) return null;
+        return new BluetoothTile.Adapter() {
+            @Override public BluetoothTile.State state() {
+                switch (platform.getState()) {
+                    case BluetoothAdapter.STATE_ON: return BluetoothTile.State.ON;
+                    case BluetoothAdapter.STATE_OFF: return BluetoothTile.State.OFF;
+                    case BluetoothAdapter.STATE_TURNING_ON: return BluetoothTile.State.TURNING_ON;
+                    case BluetoothAdapter.STATE_TURNING_OFF: return BluetoothTile.State.TURNING_OFF;
+                    default: return BluetoothTile.State.UNAVAILABLE;
+                }
+            }
+
+            @Override public boolean requestEnabled(boolean enabled) {
+                return enabled ? platform.enable() : platform.disable();
+            }
+        };
+    }
 
     private void paintTiles() {
         on[LIGHT] = torchOn;
@@ -216,14 +266,21 @@ final class AlertsScreen extends Screen {
                 Launch.wifiPanel(a);
                 return;
             case BT:
-                try {
-                    BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter();
-                    if (b == null) break;
-                    if (b.isEnabled()) b.disable(); else b.enable();
-                    on[BT] = !on[BT];
-                } catch (RuntimeException e) {
-                    Launch.toast(a, "Bluetooth can't be switched here");
+                switch (bluetooth.press(bluetoothAdapter())) {
+                    case UNAVAILABLE:
+                        Launch.toast(a, "Bluetooth isn’t available");
+                        break;
+                    case REJECTED:
+                        Launch.toast(a, "Bluetooth can’t be switched here");
+                        break;
+                    case REQUESTED:
+                        view.removeCallbacks(bluetoothTimeout);
+                        if (bluetooth.busy()) view.postDelayed(bluetoothTimeout, 6_000);
+                        break;
+                    case BUSY:
+                        break;
                 }
+                syncBluetoothTile();
                 break;
             case LIGHT:
                 String id = torch();
@@ -238,6 +295,7 @@ final class AlertsScreen extends Screen {
                 break;
             case VIBRATE:
                 AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+                if (am == null) { Launch.toast(a, "Sound controls aren’t available"); break; }
                 try {
                     am.setRingerMode(on[VIBRATE] ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_VIBRATE);
                     on[VIBRATE] = am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
@@ -251,9 +309,15 @@ final class AlertsScreen extends Screen {
                     Launch.settingsPage(a, "android.settings.ZEN_MODE_SETTINGS"); // Shomer Settings' Do not disturb
                     return;
                 }
-                nm.setInterruptionFilter(on[DND] ? NotificationManager.INTERRUPTION_FILTER_ALL
-                        : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
-                on[DND] = !on[DND];
+                try {
+                    boolean wasOn = nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+                    nm.setInterruptionFilter(wasOn ? NotificationManager.INTERRUPTION_FILTER_ALL
+                            : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                    on[DND] = nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+                } catch (SecurityException denied) {
+                    Launch.settingsPage(a, "android.settings.ZEN_MODE_SETTINGS");
+                    return;
+                }
                 break;
         }
         paintTiles();
@@ -277,13 +341,20 @@ final class AlertsScreen extends Screen {
 
     // ---- brightness -------------------------------------------------------------------------------------------
 
-    /** 0..1 */
+    /** 0..1 when Android reported a level; NaN when the level is unavailable. */
     float brightness() {
         try {
-            return Settings.System.getInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f;
-        } catch (Settings.SettingNotFoundException e) {
-            return 0.5f;
+            int level = Settings.System.getInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS);
+            return level >= 0 && level <= 255 ? level / 255f : Float.NaN;
+        } catch (Settings.SettingNotFoundException | SecurityException e) {
+            return Float.NaN;
         }
+    }
+
+    private void showBrightness(float level) {
+        bar.level = level;
+        bright.setContentDescription(Float.isNaN(level) ? "Brightness unavailable" : "Brightness, " + Math.round(level * 100) + "%");
+        bar.invalidate();
     }
 
     /** One step (10%) up or down; needs WRITE_SETTINGS (the image grants it; see the build notes). */
@@ -292,18 +363,29 @@ final class AlertsScreen extends Screen {
             Launch.toast(app, "Brightness needs settings access");
             return;
         }
-        int now = Math.round(brightness() * 255);
+        float level = brightness();
+        if (Float.isNaN(level)) {
+            showBrightness(level);
+            Launch.toast(app, "Brightness unavailable");
+            return;
+        }
+        int now = Math.round(level * 255);
         int next = Math.max(5, Math.min(255, now + dir * 26));
-        Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
-                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-        Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, next);
-        bar.level = next / 255f;
-        bar.invalidate();
+        boolean written;
+        try {
+            written = Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                    && Settings.System.putInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, next);
+        } catch (SecurityException denied) {
+            written = false;
+        }
+        showBrightness(brightness());
+        if (!written) Launch.toast(app, "Couldn’t change brightness");
     }
 
     /** The brightness track of the mockup: a thin bar, a pale fill and a white knob. */
     static final class Bar extends View {
-        float level = 0.5f;
+        float level = Float.NaN;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
 
@@ -315,6 +397,7 @@ final class AlertsScreen extends Screen {
             p.setColor(0xFF2A313C);
             r.set(0, y, w, y + h);
             cv.drawRoundRect(r, h / 2, h / 2, p);
+            if (Float.isNaN(level)) return;
             float x = Math.max(0, Math.min(1, level)) * (w - k / 2);
             p.setColor(Look.LABEL);
             r.set(0, y, x, y + h);
@@ -336,10 +419,12 @@ final class AlertsScreen extends Screen {
         int fi = alerts.indexOf(f);
         String keep = fi >= 0 ? list.get(fi).getKey() : null;
         boolean onLast = f != null && f == last;
+        boolean hadAccess = access;
 
         access = NotifListener.hasAccess(app);
+        List<StatusBarNotification> snapshot = access ? NotifListener.snapshot() : null;
         list.clear();
-        if (access) list.addAll(NotifListener.current());
+        if (snapshot != null) list.addAll(snapshot);
         alertBox.removeAllViews();
         alerts.clear();
         last = null;
@@ -355,7 +440,7 @@ final class AlertsScreen extends Screen {
             last = plainRow(c, Icon.NOTIFICATIONS_OFF, "Alerts are off", "Turn on in Shomer Settings");
             last.setOnClickListener(v -> Launch.settings(app));
         } else if (list.isEmpty()) {
-            TextView none = Look.text(c, "No alerts", 12, 400, Look.DIM);
+            TextView none = Look.text(c, snapshot == null ? "Alerts are unavailable" : "No alerts", 12, 400, Look.DIM);
             none.setGravity(Gravity.CENTER);
             none.setPadding(0, Look.px(10), 0, Look.px(10));
             alertBox.addView(none, new LinearLayout.LayoutParams(-1, -2));
@@ -375,7 +460,11 @@ final class AlertsScreen extends Screen {
         View to = null;
         if (keep != null) for (int i = 0; i < list.size(); i++) if (list.get(i).getKey().equals(keep)) to = alerts.get(i);
         if (to == null && fi >= 0) to = !alerts.isEmpty() ? alerts.get(Math.min(fi, alerts.size() - 1)) : last;
-        if (to == null && onLast) to = last != null ? last : alerts.isEmpty() ? bright : alerts.get(alerts.size() - 1);
+        // The same slot can change from Settings to Clear all (or back). Do not focus a different action.
+        if (to == null && onLast) {
+            if (access != hadAccess) to = bright;
+            else to = last != null ? last : alerts.isEmpty() ? bright : alerts.get(alerts.size() - 1);
+        }
         if (to == null && (fi >= 0 || onLast)) to = bright;
         if (to != null) {
             setLastFocus(to);
@@ -485,17 +574,38 @@ final class AlertsScreen extends Screen {
         return r;
     }
 
-    void openAlert(StatusBarNotification s) {
+    private static AlertTarget targetOf(StatusBarNotification alert) {
+        return new AlertTarget(alert.getKey(), alert.getPostTime());
+    }
+
+    /** Read the current permitted list, not the list behind an open sheet. */
+    private StatusBarNotification currentAlert(AlertTarget target) {
+        if (NotifListener.hasAccess(app)) {
+            for (StatusBarNotification alert : NotifListener.current()) {
+                if (target.equals(targetOf(alert))) return alert;
+            }
+        }
+        Launch.toast(app, "This alert is no longer available");
+        return null;
+    }
+
+    void openAlert(StatusBarNotification shown) {
+        StatusBarNotification s = currentAlert(targetOf(shown));
+        if (s == null) return;
         if (NotifListener.open(app, s)) {
             app.home();
         } else {
             App a = app.model.byPkg(s.getPackageName());
-            if (a != null && Launch.app(app, a)) app.home();
+            if (a == null) Launch.toast(app, "This alert can’t be opened");
+            else if (Launch.app(app, a)) app.home();
         }
     }
 
     /** Hold OK on an alert: its own buttons (a reply opens the keypad), then Snooze and Dismiss. */
-    void actions(StatusBarNotification s) {
+    void actions(StatusBarNotification shown) {
+        AlertTarget target = targetOf(shown);
+        StatusBarNotification s = currentAlert(target);
+        if (s == null) return;
         Sheet sh = new Sheet();
         sh.icon = app.model.byPkg(s.getPackageName());
         sh.glyph = Icon.NOTIFICATIONS;
@@ -503,19 +613,37 @@ final class AlertsScreen extends Screen {
         sh.meta = "";
         for (Notification.Action ac : NotifListener.actions(s)) {
             if (NotifListener.replyInput(ac) != null) {
-                sh.add(Icon.MESSAGE, ac.title.toString(), () -> app.open(new TextEntry(ac.title.toString(), "", "Send",
-                        text -> {
-                            if (!NotifListener.act(app, ac, text)) Launch.toast(app, "Couldn't send");
-                        })));
+                sh.add(Icon.MESSAGE, ac.title.toString(), () -> {
+                    if (currentAlert(target) == null) return;
+                    app.open(new TextEntry(ac.title.toString(), "", "Send", text -> {
+                        if (currentAlert(target) != null && !NotifListener.act(app, ac, text)) {
+                            Launch.toast(app, "Couldn't send");
+                        }
+                    }));
+                });
             } else {
                 sh.add(Icon.CHECK, ac.title.toString(), () -> {
-                    if (!NotifListener.act(app, ac, null)) Launch.toast(app, "That didn't work");
+                    if (currentAlert(target) != null && !NotifListener.act(app, ac, null)) {
+                        Launch.toast(app, "That didn't work");
+                    }
                 });
             }
         }
-        sh.add(Icon.SNOOZE, "Snooze 1 hour", () -> NotifListener.snooze(s.getKey(), 60 * 60 * 1000L));
-        if (s.isClearable()) sh.add(Icon.CLOSE, "Dismiss", () -> NotifListener.dismiss(s.getKey()));
+        sh.add(Icon.SNOOZE, "Snooze 1 hour", () -> {
+            if (currentAlert(target) != null) NotifListener.snooze(target.key, 60 * 60 * 1000L);
+        });
+        if (s.isClearable()) sh.add(Icon.CLOSE, "Dismiss", () -> dismiss(target));
         app.open(sh);
+    }
+
+    private AlertTarget focusedDismissTarget() {
+        int i = view == null ? -1 : alerts.indexOf(view.findFocus());
+        return i >= 0 && list.get(i).isClearable() ? targetOf(list.get(i)) : null;
+    }
+
+    private void dismiss(AlertTarget target) {
+        StatusBarNotification current = currentAlert(target);
+        if (current != null && current.isClearable()) NotifListener.dismiss(target.key);
     }
 
     // ---- keys -------------------------------------------------------------------------------------------------
@@ -541,6 +669,7 @@ final class AlertsScreen extends Screen {
         String left = ai >= 0 && list.get(ai).isClearable() ? "Dismiss" : "Settings";
         String centre;
         if (ti == WIFI) centre = "Open";
+        else if (ti == BT) centre = bluetooth.actionLabel();
         else if (ti >= 0) centre = on[ti] ? "Off" : "On";
         else if (f == bright) centre = "";
         else if (f != null && f == last) centre = access ? "Clear" : "Open";
@@ -562,12 +691,13 @@ final class AlertsScreen extends Screen {
         if (code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return false;
         int d = code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
         List<View> col = column();
+        if (ti >= 0) lastTile = ti;
         int i = ti >= 0 ? 0 : col.indexOf(f);
         if (i < 0) i = 0;
         int n = (i + d + col.size()) % col.size();
         View to = col.get(n);
         if (n == 0) {
-            to = tiles.get(Math.max(0, ti));
+            to = tiles.get(lastTile);
             scroll.smoothScrollTo(0, 0);
         }
         Screen.focus(to);
@@ -596,9 +726,17 @@ final class AlertsScreen extends Screen {
             "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
 
     @Override
+    Object releaseTarget(int keyCode) {
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU) {
+            return focusedDismissTarget();
+        }
+        return super.releaseTarget(keyCode);
+    }
+
+    @Override
     void softLeft() {
-        int ai = alerts.indexOf(view.findFocus());
-        if (ai >= 0 && list.get(ai).isClearable()) NotifListener.dismiss(list.get(ai).getKey());
+        AlertTarget target = focusedDismissTarget();
+        if (target != null) dismiss(target);
         else Launch.settings(app);
     }
 
@@ -608,13 +746,35 @@ final class AlertsScreen extends Screen {
     @Override
     boolean digit(int d) { return true; }
 
+    void refreshHeader(long timeMs) {
+        TimeZone tz = TimeZone.getDefault();
+        SimpleDateFormat d = new SimpleDateFormat("EEE, MMM d", Locale.US);
+        d.setTimeZone(tz);
+        Date now = new Date(timeMs);
+        String civil = d.format(now);
+        String hebrew = Hebrew.english(Hebrew.of(now, tz));
+        if (!civil.contentEquals(civilDate.getText())) civilDate.setText(civil);
+        if (!hebrew.contentEquals(hebrewDate.getText())) hebrewDate.setText(hebrew);
+    }
+
+    private void refreshAndPlanHeader() {
+        long now = System.currentTimeMillis();
+        refreshHeader(now);
+        if (view != null) view.postDelayed(headerTicker, 60_000L - Math.floorMod(now, 60_000L) + 50L);
+    }
+
     @Override
     void shown() {
+        if (view != null) view.removeCallbacks(headerTicker);
+        refreshAndPlanHeader();
         app.model.watchAlerts(watcher);
         if (!NotifListener.hasAccess(app)) NotifListener.rebind(app);
         try {
             CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
-            if (cm != null) cm.registerTorchCallback(torchCb, new Handler(Looper.getMainLooper()));
+            if (cm != null) {
+                torch();
+                cm.registerTorchCallback(torchCb, new Handler(Looper.getMainLooper()));
+            }
         } catch (RuntimeException ignored) {}
         readTiles();
         reload();
@@ -622,7 +782,9 @@ final class AlertsScreen extends Screen {
 
     @Override
     void hidden() {
+        if (view != null) view.removeCallbacks(headerTicker);
         app.model.unwatchAlerts(watcher);
+        pauseBluetooth();
         try {
             CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
             if (cm != null) cm.unregisterTorchCallback(torchCb);

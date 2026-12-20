@@ -41,6 +41,7 @@ final class SettingsScreen extends Screen {
     int page, index;
     /** Reset asks once: the first OK arms it, the second resets. */
     boolean resetArmed;
+    private Item resetItem;
     private LinearLayout body;
     private TextView meta;
     private final List<TextView> values = new ArrayList<>();
@@ -59,7 +60,8 @@ final class SettingsScreen extends Screen {
         all.add(new Item(1, "Look", Icon.DARK_MODE, "Theme", THEMES, null));
         all.add(new Item(1, "Look", Icon.FORMAT_SIZE, "Text size", SIZES, null));
         all.add(new Item(1, "Look", Icon.KEYBOARD, "Soft keys", new String[]{"Shown", "Hidden"}, null));
-        all.add(new Item(1, "Reset", Icon.RESTART_ALT, "Reset Home", null, this::reset));
+        resetItem = new Item(1, "Reset", Icon.RESTART_ALT, "Reset Home", null, this::reset);
+        all.add(resetItem);
 
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -205,9 +207,7 @@ final class SettingsScreen extends Screen {
             g.setTextColor(f ? Look.PALE : Look.DIM);
             paint();
         });
-        r.setContentDescription(it.label);
-        final int at = items.size();
-        r.setOnClickListener(x -> { index = at; ok(); });
+        r.setOnClickListener(x -> activate(RenderedRow.currentIndex(items, x, app.top() == this)));
         items.add(r);
         values.add(v);
         chevrons.add(new TextView[]{cl, cr});
@@ -227,7 +227,9 @@ final class SettingsScreen extends Screen {
             Item it = itemAt(i);
             boolean f = items.get(i).isFocused();
             TextView v = values.get(i);
-            v.setText(shown(it));
+            String displayed = shown(it);
+            v.setText(displayed);
+            items.get(i).setContentDescription(RenderedRow.describe(it.label, displayed));
             v.setTextColor(f ? 0xFFFFFFFF : Look.DIM);
             v.setTypeface(Look.face(f ? 600 : 400));
             int vis = f && it.values != null ? View.VISIBLE : View.GONE;
@@ -287,9 +289,17 @@ final class SettingsScreen extends Screen {
 
     @Override
     void ok() {
-        Item it = focused();
-        if (it == null) return;
-        index = items.indexOf(view.findFocus());
+        activate(view == null ? -1 : items.indexOf(view.findFocus()));
+    }
+
+    private void activate(int at) {
+        if (at < 0 || at >= items.size()) return;
+        Item it = itemAt(at);
+        index = at;
+        if (it != resetItem && resetArmed) {
+            resetArmed = false;
+            paint();
+        }
         if (it.values != null) change(it, 1);
         else it.open.run();
     }
@@ -302,4 +312,7 @@ final class SettingsScreen extends Screen {
 
     @Override
     void shown() { if (view != null) paint(); }
+
+    @Override
+    void hidden() { resetArmed = false; }
 }

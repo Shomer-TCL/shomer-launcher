@@ -71,6 +71,21 @@ public class HomeTest {
     }
 
     @Test
+    public void backFromAppsRestoresThePreviouslyFocusedHomeDockItem() {
+        HomeScreen h = (HomeScreen) a.top();
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(h.dockItems.get(2), Fixture.focused(a));
+
+        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertTrue(a.top() instanceof AppsScreen);
+        assertFalse(h.view.isAttachedToWindow());
+
+        Fixture.key(a, KeyEvent.KEYCODE_BACK);
+        assertSame(h, a.top());
+        assertSame(h.dockItems.get(2), Fixture.focused(a));
+    }
+
+    @Test
     public void mockupMoment_showsCandleLightingErevChanukah() {
         HomeScreen h = (HomeScreen) a.top();
         assertEquals("11:24", h.time.getText().toString());

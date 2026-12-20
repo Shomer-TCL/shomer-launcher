@@ -52,12 +52,14 @@ final class Prefs {
         return m;
     }
 
-    void rename(String key, String name) {
+    String rename(String key, String name) {
         Map<String, String> m = names();
-        if (name == null || name.trim().isEmpty()) m.remove(key); else m.put(key, name.trim().replace('\n', ' ').replace('\t', ' '));
+        String label = name == null ? "" : name.trim().replace('\n', ' ').replace('\t', ' ');
+        if (label.isEmpty()) m.remove(key); else m.put(key, label);
         List<String> out = new ArrayList<>();
         for (Map.Entry<String, String> e : m.entrySet()) out.add(e.getKey() + "\t" + e.getValue());
         p.edit().putString("names", join(out)).apply();
+        return label;
     }
 
     float textSize() {
