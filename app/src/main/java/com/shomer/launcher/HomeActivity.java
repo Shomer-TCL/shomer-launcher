@@ -150,6 +150,7 @@ public class HomeActivity extends Activity {
 
     @Override
     protected void onStop() {
+        model.homeHidden();
         releases.clear();
         Screen screenOnTop = top();
         if (screenOnTop != null) screenOnTop.hidden();
@@ -167,7 +168,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        model.badges();
+        model.homeShown();
         if (resumeScreen) {
             resumeScreen = false;
             Screen screen = top();
