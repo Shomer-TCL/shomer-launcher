@@ -200,14 +200,9 @@ final class Model {
         Set<String> browsers = browsers(pm);
         Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         Map<String, App> found = new LinkedHashMap<>();
-        // Every app with a launcher entry, switched off or not: a stock stand-in shows only when its Shomer app is absent.
-        Set<String> installed = new HashSet<>();
-        for (ResolveInfo r : pm.queryIntentActivities(q, PackageManager.MATCH_DISABLED_COMPONENTS)) {
-            installed.add(r.activityInfo.packageName);
-        }
         for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
             String pkg = r.activityInfo.packageName;
-            if (!AppRules.allowed(pkg, browsers.contains(pkg), installed)) continue;
+            if (!AppRules.allowed(pkg, browsers.contains(pkg))) continue;
             if (!r.activityInfo.enabled || !r.activityInfo.applicationInfo.enabled) continue;
             ComponentName cn = new ComponentName(pkg, r.activityInfo.name);
             CharSequence lbl = r.loadLabel(pm);

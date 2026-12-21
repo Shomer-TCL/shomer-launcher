@@ -1,10 +1,8 @@
 package com.shomer.launcher;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -41,32 +39,8 @@ final class AppRules {
     /** The 4th dock place, pinned on first run (the mockup's Calendar). */
     static final String DEFAULT_PIN = CALENDAR;
 
-    /**
-     * Stock apps that come back only while their Shomer app isn't installed at all (a missing or broken flash),
-     * so the phone keeps a way into settings, calls, contacts, messages and files. A Shomer app that is merely
-     * switched off still counts as installed.
-     */
-    static final Map<String, String> STAND_INS = new HashMap<>();
-    static {
-        STAND_INS.put("com.android.settings", SETTINGS);
-        STAND_INS.put("com.android.dialer", PHONE);
-        STAND_INS.put("com.android.contacts", CONTACTS);
-        STAND_INS.put("com.android.messaging", MESSAGES);
-        STAND_INS.put("com.android.mms", MESSAGES);
-        STAND_INS.put("com.google.android.apps.messaging", MESSAGES);
-        STAND_INS.put("com.android.documentsui", "com.shomer.files");
-        STAND_INS.put("com.google.android.documentsui", "com.shomer.files");
-    }
-
     static boolean allowed(String pkg, boolean isBrowser) {
         return pkg != null && !isBrowser && !NEVER.contains(pkg);
-    }
-
-    /** As above, but a stock stand-in is allowed when `installed` lacks its Shomer app. */
-    static boolean allowed(String pkg, boolean isBrowser, Set<String> installed) {
-        if (allowed(pkg, isBrowser)) return true;
-        String shomer = pkg == null || isBrowser ? null : STAND_INS.get(pkg);
-        return shomer != null && !installed.contains(shomer);
     }
 
     static boolean canHide(String pkg) {
