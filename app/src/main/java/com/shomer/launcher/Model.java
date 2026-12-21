@@ -45,10 +45,18 @@ final class Model {
     private boolean discovering;
     private int packageRevision;
     private boolean alertsPending;
+    /** False while Home is in the background: notification changes are only noted, and counted on return. */
+    private boolean shown = true;
+    private boolean alertsMissed;
     private final Runnable refreshPackages = this::discover;
     private final Runnable refreshAlerts = () -> {
         alertsPending = false;
-        if (started) alertsChanged();
+        if (!started) return;
+        if (!shown) {
+            alertsMissed = true;
+            return;
+        }
+        alertsChanged();
     };
     private final Runnable notificationChanges = () -> main.post(() -> {
         if (!started || alertsPending) return;
@@ -231,6 +239,22 @@ final class Model {
 
     void badges() {
         badges(true);
+    }
+
+    /** Home went to the background (another app, or the screen off). */
+    void homeHidden() {
+        shown = false;
+    }
+
+    /** Home is back: count badges, and tell the alert screens if anything changed while away. */
+    void homeShown() {
+        shown = true;
+        if (alertsMissed) {
+            alertsMissed = false;
+            alertsChanged();
+        } else {
+            badges();
+        }
     }
 
     private void badges(boolean tell) {
