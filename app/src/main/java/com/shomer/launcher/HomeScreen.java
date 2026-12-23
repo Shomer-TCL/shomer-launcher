@@ -127,17 +127,18 @@ final class HomeScreen extends Screen implements Model.Listener {
         cardMsg.setVisibility(View.GONE);
         mid.addView(cardMsg);
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -2, 1);
-        mp.leftMargin = Look.px(9);
+        mp.setMarginStart(Look.px(9));
         k.addView(mid, mp);
         LinearLayout right = new LinearLayout(c);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.END);
         cardAt = Look.text(c, "", 13, 600, Look.TX);
+        cardAt.setTextDirection(View.TEXT_DIRECTION_LTR);
         cardIn = Look.text(c, "", 11, 400, Look.DIM);
         right.addView(cardAt);
         right.addView(cardIn);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-2, -2);
-        rp.leftMargin = Look.px(9);
+        rp.setMarginStart(Look.px(9));
         k.addView(right, rp);
         cardRight = right;
         card = k;
@@ -407,6 +408,11 @@ final class HomeScreen extends Screen implements Model.Listener {
         CalendarZmanim d = zmanim(now);
         String msg = d.message();
         boolean has = msg == null;
+        // The card reads in the language of the Calendar's zman names: Hebrew names, right-to-left.
+        card.setLayoutDirection(d.hebrew ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        for (TextView t : new TextView[]{cardTitle, cardSub, cardIn, cardMsg}) {
+            t.setTextDirection(d.hebrew ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
+        }
         cardTitle.setVisibility(has ? View.VISIBLE : View.GONE);
         cardSub.setVisibility(has ? View.VISIBLE : View.GONE);
         cardRight.setVisibility(has ? View.VISIBLE : View.GONE);
@@ -415,7 +421,7 @@ final class HomeScreen extends Screen implements Model.Listener {
             cardIcon.setText(String.valueOf(Icon.LOCATION_ON));
             cardIcon.setTextColor(Look.DIM);
             cardMsg.setText(msg);
-            card.setContentDescription("Zmanim: " + msg);
+            card.setContentDescription((d.hebrew ? "זמנים: " : "Zmanim: ") + msg);
             return;
         }
         int i = shownIndex(d, now);
@@ -423,11 +429,12 @@ final class HomeScreen extends Screen implements Model.Listener {
         cardIcon.setText(String.valueOf(NextCard.glyph(z.key)));
         cardIcon.setTextColor(NextCard.color(z.key));
         cardTitle.setText(z.label);
-        String where = d.place;
-        if (!d.date.equals(dayKey(now, 0))) where = "Tomorrow · " + where;
+        // City names are in English only: kept whole ("Brooklyn, NY (Boro Park)") inside the right-to-left line.
+        String where = d.hebrew && !d.place.isEmpty() ? "\u2068" + d.place + "\u2069" : d.place;
+        if (!d.date.equals(dayKey(now, 0))) where = (d.hebrew ? "מארגן · " : "Tomorrow · ") + where;
         cardSub.setText(browse >= 0 ? (i + 1) + "/" + d.list.size() + " · " + where : where);
         cardAt.setText(z.text);
-        cardIn.setText(z.at > now ? NextCard.until(now, z.at) : "earlier");
+        cardIn.setText(z.at > now ? NextCard.until(now, z.at, d.hebrew) : d.hebrew ? "פריער" : "earlier");
         card.setContentDescription(z.label + ", " + z.text + ", " + cardIn.getText() + ", " + cardSub.getText());
     }
 

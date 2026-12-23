@@ -32,7 +32,7 @@ public class ShortcutUnavailableTest {
         Fixture.install("com.android.settings", "Android Settings");
         try (var controller = Robolectric.buildActivity(UnavailableActivity.class).setup()) {
             UnavailableActivity activity = controller.get();
-            assertFalse(Launch.wifiPanel(activity));
+            assertFalse(Launch.settingsPage(activity, Settings.ACTION_WIFI_SETTINGS));
             assertFalse(activity.attempts.isEmpty());
             assertEquals(Settings.ACTION_WIFI_SETTINGS, activity.attempts.get(0).getAction());
             for (Intent attempt : activity.attempts) {

@@ -21,6 +21,8 @@ import java.util.Locale;
 public final class FakeCalendarZmanim extends ContentProvider {
     static boolean placeSet;
     static String place;
+    /** The names_he column: 1 Hebrew, 0 English, null a Calendar before 0.1.3 (no such column). */
+    static Integer namesHe;
     /** key, label, "H:mm" (24h). */
     static List<String[]> zmanim;
     /** Thrown by every query when set (e.g. a SecurityException: no permission). */
@@ -31,6 +33,7 @@ public final class FakeCalendarZmanim extends ContentProvider {
     static void install() {
         placeSet = true;
         place = "Brooklyn (Boro Park)";
+        namesHe = 0;
         zmanim = new ArrayList<>();
         zmanim.add(new String[]{"sunrise", "Sunrise (Netz)", "7:04"});
         zmanim.add(new String[]{"candles", "Candle lighting", "16:12"});
@@ -39,6 +42,13 @@ public final class FakeCalendarZmanim extends ContentProvider {
         fail = null;
         asked.clear();
         ShadowContentResolver.registerProviderInternal(CalendarZmanim.AUTHORITY, new FakeCalendarZmanim());
+    }
+
+    /** The Calendar's Zmanim settings switched to Hebrew names. */
+    static void hebrewNames() {
+        namesHe = 1;
+        String[] he = {"הנץ החמה", "הדלקת נרות", "שקיעה", "צאת 72 דקות"};
+        for (int i = 0; i < he.length; i++) zmanim.get(i)[1] = he[i];
     }
 
     @Override
@@ -50,8 +60,11 @@ public final class FakeCalendarZmanim extends ContentProvider {
         if (fail != null) throw fail;
         List<String> seg = uri.getPathSegments();
         if (seg.size() == 1 && seg.get(0).equals("place")) {
-            MatrixCursor c = new MatrixCursor(new String[]{"place_name", "place_set", "lat", "lon", "tz", "elevation", "source"});
-            c.addRow(new Object[]{place, placeSet ? 1 : 0, 40.6331, -73.9967, "America/New_York", 0.0, 0});
+            List<String> cols = new ArrayList<>(List.of("place_name", "place_set", "lat", "lon", "tz", "elevation", "source"));
+            List<Object> row = new ArrayList<>(List.of(place, placeSet ? 1 : 0, 40.6331, -73.9967, "America/New_York", 0.0, 0));
+            if (namesHe != null) { cols.add("names_he"); row.add(namesHe); }
+            MatrixCursor c = new MatrixCursor(cols.toArray(new String[0]));
+            c.addRow(row);
             return c;
         }
         if (seg.size() == 2 && seg.get(0).equals("date")) {

@@ -147,6 +147,51 @@ public class CalendarCardTest {
     }
 
     @Test
+    public void theWholeCardFollowsTheZmanimLanguageOfTheCalendar() throws Exception {
+        HomeScreen h = startWithCalendar();
+        Fixture.shot(a, "card-english");
+        assertEquals(View.LAYOUT_DIRECTION_LTR, h.card.getLayoutDirection());
+        FakeCalendarZmanim.hebrewNames();
+        a.getContentResolver().notifyChange(CalendarZmanim.BASE, null);
+        Fixture.idle();
+        assertEquals("הדלקת נרות", title(h));
+        assertEquals("4:12 PM", h.cardAt.getText().toString());
+        assertEquals("אין 4 ש׳ 48 מ׳", h.cardIn.getText().toString());
+        assertEquals("\u2068Brooklyn (Boro Park)\u2069", h.cardSub.getText().toString());
+        assertEquals(View.LAYOUT_DIRECTION_RTL, h.card.getLayoutDirection());
+        Fixture.shot(a, "card-hebrew");
+        assertTrue("time at the left end", h.cardRight.getRight() <= ((View) h.cardTitle.getParent()).getLeft());
+        assertTrue("time not cut", h.cardIn.getLayout().getEllipsisCount(0) == 0);
+        key(UP);
+        for (int i = 0; i < 3; i++) key(LEFT);
+        assertEquals("פריער", h.cardIn.getText().toString());
+        // English chosen for zmanim: back to English, whatever else the Calendar is in.
+        FakeCalendarZmanim.install();
+        a.getContentResolver().notifyChange(CalendarZmanim.BASE, null);
+        Fixture.idle();
+        assertEquals(View.LAYOUT_DIRECTION_LTR, h.card.getLayoutDirection());
+        assertEquals("earlier", h.cardIn.getText().toString());
+    }
+
+    @Test
+    public void aCalendarThatDoesNotSayTheLanguageIsReadFromItsNames() {
+        Fixture.installAll();
+        Fixture.mockupScene();
+        FakeCalendarZmanim.hebrewNames();
+        FakeCalendarZmanim.namesHe = null;
+        a = Fixture.start().get();
+        assertEquals("אין 4 ש׳ 48 מ׳", home().cardIn.getText().toString());
+        FakeCalendarZmanim.zmanim.clear();
+        a.getContentResolver().notifyChange(CalendarZmanim.BASE, null);
+        Fixture.idle();
+        assertEquals("No zmanim chosen in Calendar", home().cardMsg.getText().toString());
+        FakeCalendarZmanim.namesHe = 1;
+        a.getContentResolver().notifyChange(CalendarZmanim.BASE, null);
+        Fixture.idle();
+        assertEquals("קיין זמנים אויסגעקליבן אין קאלענדאר", home().cardMsg.getText().toString());
+    }
+
+    @Test
     public void withoutTheCalendarTheCardShowsOneLineAndHomeWorks() {
         HomeScreen h = startWithoutProvider();
         assertEquals(View.VISIBLE, h.card.getVisibility());

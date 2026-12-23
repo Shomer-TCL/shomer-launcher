@@ -23,9 +23,14 @@ final class NextCard {
                 || key.equals("chatzosLayla") || key.equals("civilDusk");
     }
 
-    /** "in 4h 49m" / "in 12m" / "now". */
-    static String until(long now, long at) {
+    /** "in 4h 49m" / "in 12m" / "now", or the same in the words the Calendar uses with Hebrew zman names. */
+    static String until(long now, long at, boolean hebrew) {
         long min = (at - now + 59_999) / 60_000;
+        if (hebrew) {
+            if (min <= 0) return "יעצט";
+            if (min < 60) return "אין " + min + " מינוט";
+            return "אין " + (min / 60) + " ש׳ " + (min % 60) + " מ׳";
+        }
         if (min <= 0) return "now";
         if (min < 60) return "in " + min + "m";
         return "in " + (min / 60) + "h " + (min % 60) + "m";

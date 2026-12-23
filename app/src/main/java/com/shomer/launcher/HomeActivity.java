@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.drawable.ColorDrawable;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -51,6 +52,12 @@ public class HomeActivity extends Activity {
     private final BroadcastReceiver bluetoothChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) refreshBluetoothTiles();
+        }
+    };
+    private boolean wifiReceiverRegistered;
+    private final BroadcastReceiver wifiChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            refreshWifiTiles();
         }
     };
 
@@ -142,6 +149,8 @@ public class HomeActivity extends Activity {
         } catch (SecurityException ignored) {
             // The tile can still query on resume and after a local request.
         }
+        registerReceiver(wifiChanges, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));   // protected broadcast
+        wifiReceiverRegistered = true;
     }
 
     @Override
@@ -158,7 +167,11 @@ public class HomeActivity extends Activity {
         if (screenOnTop != null) screenOnTop.hidden();
         resumeScreen = true;
         for (Screen screen : stack) {
-            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).pauseBluetooth();
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).pauseSwitches();
+        }
+        if (wifiReceiverRegistered) {
+            unregisterReceiver(wifiChanges);
+            wifiReceiverRegistered = false;
         }
         if (bluetoothReceiverRegistered) {
             unregisterReceiver(bluetoothChanges);
@@ -177,6 +190,13 @@ public class HomeActivity extends Activity {
             if (screen != null) screen.shown();
         }
         refreshBluetoothTiles();
+        refreshWifiTiles();
+    }
+
+    private void refreshWifiTiles() {
+        for (Screen screen : stack) {
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).refreshWifi();
+        }
     }
 
     private void refreshBluetoothTiles() {

@@ -964,6 +964,36 @@ public class M3Test {
     }
 
     @Test
+    public void wifiTile_okSwitchesIt_holdOkOpensItsPage() {
+        android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager) a.getApplicationContext()
+                .getSystemService(android.content.Context.WIFI_SERVICE);
+        wifi.setWifiEnabled(true);
+        AlertsScreen alerts = openAlerts();
+        assertSame(alerts.tiles.get(AlertsScreen.WIFI), focus());
+        while (shadowOf(a).getNextStartedActivity() != null) { /* only what the tile starts */ }
+        assertTrue(alerts.isOn(AlertsScreen.WIFI));
+        assertEquals("Off", alerts.keys()[1]);
+
+        key(OK);
+        assertFalse(wifi.isWifiEnabled());
+        assertFalse(alerts.isOn(AlertsScreen.WIFI));
+        assertEquals("Wi-Fi, Off", alerts.tiles.get(AlertsScreen.WIFI).getContentDescription());
+        assertEquals("On", alerts.keys()[1]);
+        key(OK);
+        assertTrue(wifi.isWifiEnabled());
+        assertTrue(alerts.isOn(AlertsScreen.WIFI));
+        assertNull("a press opens nothing", shadowOf(a).getNextStartedActivity());
+
+        Fixture.hold(a, OK);
+        assertTrue("a hold does not switch it", wifi.isWifiEnabled());
+        Intent page = shadowOf(a).getNextStartedActivity();
+        assertNotNull(page);
+        assertEquals(Settings.ACTION_WIFI_SETTINGS, page.getAction());
+        assertEquals(AppRules.SETTINGS, page.getPackage());
+        assertNull("one page only", shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test
     public void alertsDistinguishUnavailableFromSuccessfulEmptyAndRecover() {
         List<StatusBarNotification> original = NotifListener.fake;
         NotifListener originalLive = NotifListener.live;

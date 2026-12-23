@@ -70,32 +70,14 @@ ENTRY = PACKAGE + "/.HomeActivity"
 LABELS = {"Smoke Fixture A", "Smoke Fixture B"}
 
 
-def add_drawer_fixture():
-    # Disposable no-code package. Alias entries let the drawer prove movement
-    # even when the emulator's stock apps are intentionally hidden by Shomer.
+def install_fixture(manifest_xml):
+    # A disposable no-code package made from its manifest alone.
     root = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
     tools = root / "build-tools" / "34.0.0"
     with tempfile.TemporaryDirectory() as scratch:
         tmp = Path(scratch)
         manifest = tmp / "AndroidManifest.xml"
-        manifest.write_text("""<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.shomer.cifixture.launcher">
-    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
-    <application android:label="Smoke Fixture" android:hasCode="false" android:allowBackup="false">
-        <activity android:name="android.app.Activity" android:exported="false" />
-        <activity-alias android:name=".First" android:targetActivity="android.app.Activity"
-            android:label="Smoke Fixture A" android:exported="true">
-            <intent-filter><action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
-        </activity-alias>
-        <activity-alias android:name=".Second" android:targetActivity="android.app.Activity"
-            android:label="Smoke Fixture B" android:exported="true">
-            <intent-filter><action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
-        </activity-alias>
-    </application>
-</manifest>
-""")
+        manifest.write_text(manifest_xml)
         source, fixture = tmp / "fixture-raw.apk", tmp / "fixture.apk"
         def run(tool, *args):
             subprocess.run([str(tools / tool), *map(str, args)], check=True, timeout=30)
@@ -114,6 +96,29 @@ def add_drawer_fixture():
                        check=True, timeout=60, stdout=subprocess.DEVNULL)
         run("apksigner", "sign", "--ks", keystore, "--ks-pass", "pass:fixture", fixture)
         assert "Success" in adb("install", "-t", str(fixture))
+
+
+def add_drawer_fixture():
+    # Alias entries let the drawer prove movement
+    # even when the emulator's stock apps are intentionally hidden by Shomer.
+    install_fixture("""<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.shomer.cifixture.launcher">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+    <application android:label="Smoke Fixture" android:hasCode="false" android:allowBackup="false">
+        <activity android:name="android.app.Activity" android:exported="false" />
+        <activity-alias android:name=".First" android:targetActivity="android.app.Activity"
+            android:label="Smoke Fixture A" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Second" android:targetActivity="android.app.Activity"
+            android:label="Smoke Fixture B" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+    </application>
+</manifest>
+""")
 
 
 def drawer(nodes):
@@ -185,6 +190,102 @@ def card_from_calendar():
     print("Home zmanim card from the Calendar's provider (place, zmanim, Left/Right, OK opens zmanim) passed")
 
 
+def shot(name):
+    out = Path(os.environ.get("SHOTS", "shots"))
+    out.mkdir(parents=True, exist_ok=True)
+    data = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=45).stdout
+    (out / f"{name}.png").write_bytes(data)
+
+
+def card_in_the_zmanim_language():
+    # The Calendar's zmanim switched to Hebrew names, then back to English: the whole card follows.
+    active(ENTRY)
+    shot("card-english")
+    adb("shell", "settings", "put", "global", "ci_names_he", "1")
+    adb("shell", "am", "force-stop", PACKAGE)
+    start_home()
+    wait_contains("הדלקת נרות")
+    nodes = wait_contains("אין ")
+    assert contains(nodes, "CI Test City")
+    shot("card-hebrew")
+    key("KEYCODE_DPAD_UP")
+    key("KEYCODE_DPAD_LEFT")
+    wait_contains("פריער")
+    shot("card-hebrew-earlier")
+    adb("shell", "settings", "put", "global", "ci_names_he", "0")
+    adb("shell", "am", "force-stop", PACKAGE)
+    start_home()
+    wait_contains("CI Next zman")
+    print("Home zmanim card follows the Calendar's zmanim language passed")
+
+
+def wifi_on():
+    return adb("shell", "settings", "get", "global", "wifi_on").strip()
+
+
+def wifi_box():
+    # On the phone Home is a system app, and Android 11 lets only those switch Wi-Fi. Put it among the emulator's
+    # system apps: a small in-memory folder over a stock app's one, then a restart of the Android framework.
+    out = subprocess.run(["adb", "root"], capture_output=True, text=True, timeout=45)
+    assert "cannot run as root" not in out.stdout + out.stderr, "no root on this image"
+    adb("wait-for-device")
+    adb("uninstall", PACKAGE)
+    apk = next(Path("app/build/outputs/apk/debug").glob("*.apk"))
+    folder = next(f for f in adb("shell", "ls", "-d", "/system/app/*").split() if "EasterEgg" in f or "BasicDreams" in f)
+    adb("push", str(apk), "/data/local/tmp/home.apk")
+    adb("shell", f"mount -t tmpfs -o mode=0755 tmpfs {folder} && cp /data/local/tmp/home.apk {folder}/{Path(folder).name}.apk"
+                 f" && chmod 644 {folder}/*.apk && chcon -R u:object_r:system_file:s0 {folder}")
+    adb("shell", "stop")
+    time.sleep(3)
+    adb("shell", "setprop", "sys.boot_completed", "0")
+    adb("shell", "start")
+    eventually("framework restart", lambda: adb("shell", "getprop", "sys.boot_completed"), lambda v: v == "1", 180)
+    eventually("Home among the system apps", lambda: adb("shell", "pm", "list", "packages", "-s"),
+               lambda v: "package:" + PACKAGE in v.split(), 60)
+    time.sleep(5)
+    adb("shell", "wm", "dismiss-keyguard")
+    install_fixture("""<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.shomer.settings">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+    <application android:label="Wi-Fi page fixture" android:hasCode="false" android:allowBackup="false">
+        <activity android:name="android.app.Activity" android:exported="true">
+            <intent-filter><action android:name="android.settings.WIFI_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+    </application>
+</manifest>
+""")
+    adb("shell", "svc", "wifi", "enable")
+    eventually("Wi-Fi on", wifi_on, lambda v: v == "1")
+    start_home()
+    wait_text("Alerts")
+    key("KEYCODE_SOFT_LEFT")
+    eventually("Wi-Fi box, on", tree, lambda n: focused_label(n) == "Wi-Fi, On")
+    shot("wifi-on")
+    key("KEYCODE_DPAD_CENTER")
+    eventually("Wi-Fi off after OK", wifi_on, lambda v: v == "0")
+    eventually("Wi-Fi box, off", tree, lambda n: focused_label(n) == "Wi-Fi, Off")
+    shot("wifi-off")
+    active(ENTRY)
+    key("KEYCODE_DPAD_CENTER")
+    eventually("Wi-Fi on after OK", wifi_on, lambda v: v == "1")
+    eventually("Wi-Fi box, on again", tree, lambda n: focused_label(n) == "Wi-Fi, On")
+    adb("shell", "input", "keyevent", "--longpress", "KEYCODE_DPAD_CENTER")
+    active("com.shomer.settings/android.app.Activity")
+    time.sleep(2)
+    assert wifi_on() == "1", "a long press switched Wi-Fi"
+    key("KEYCODE_BACK")
+    active(ENTRY)
+    adb("shell", "settings", "put", "global", "airplane_mode_on", "1")
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE", "--ez", "state", "true")
+    eventually("Wi-Fi box in airplane mode", tree, lambda n: focused_label(n) == "Wi-Fi, Off")
+    key("KEYCODE_DPAD_CENTER")
+    time.sleep(1)
+    shot("wifi-airplane")
+    print("airplane mode: after OK the box says", focused_label(tree()), "and wifi_on is", wifi_on())
+    print("Wi-Fi box: OK switches Wi-Fi off and on, a held OK opens the Wi-Fi page passed")
+
+
 def main():
     add_drawer_fixture()
     install("app/build/outputs/apk/debug", PACKAGE)
@@ -207,6 +308,8 @@ def main():
     eventually("return to Home", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
+    card_in_the_zmanim_language()
+    wifi_box()
 
 
 if __name__ == "__main__":

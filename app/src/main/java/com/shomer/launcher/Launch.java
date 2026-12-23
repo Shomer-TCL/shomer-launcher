@@ -89,13 +89,9 @@ final class Launch {
     }
 
     /** Open a Shomer Settings page or its own main screen. Never fall back to Android Settings. */
+    /** A page of Shomer Settings; never a stock page or panel (the Wi-Fi panel's "See more" leads into stock Settings). */
     static boolean settingsPage(Activity a, String action) {
         return startCompanion(a, new Intent(action), AppRules.SETTINGS) || settings(a);
-    }
-
-    /** Do not open the stock Wi-Fi panel; its "See more" leads into the stock Settings. */
-    static boolean wifiPanel(Activity a) {
-        return settingsPage(a, Settings.ACTION_WIFI_SETTINGS);
     }
 
     static boolean calendar(Activity a) {

@@ -1,7 +1,7 @@
 package com.shomer.launcher;
 
-/** The displayed Bluetooth state comes from the adapter; a request is not a state change. */
-final class BluetoothTile {
+/** A Bluetooth or Wi-Fi tile. The state shown comes from the adapter; a request is not a state change. */
+final class SwitchTile {
     enum State {
         UNAVAILABLE, OFF, TURNING_ON, ON, TURNING_OFF;
 

@@ -2,21 +2,21 @@ package com.shomer.launcher;
 
 import org.junit.Test;
 
-import static com.shomer.launcher.BluetoothTile.Press.*;
-import static com.shomer.launcher.BluetoothTile.State.OFF;
-import static com.shomer.launcher.BluetoothTile.State.ON;
-import static com.shomer.launcher.BluetoothTile.State.TURNING_ON;
+import static com.shomer.launcher.SwitchTile.Press.*;
+import static com.shomer.launcher.SwitchTile.State.OFF;
+import static com.shomer.launcher.SwitchTile.State.ON;
+import static com.shomer.launcher.SwitchTile.State.TURNING_ON;
 import static org.junit.Assert.*;
 
-public class BluetoothTileTest {
-    static final class FakeAdapter implements BluetoothTile.Adapter {
-        BluetoothTile.State actual = OFF;
+public class SwitchTileTest {
+    static final class FakeAdapter implements SwitchTile.Adapter {
+        SwitchTile.State actual = OFF;
         Boolean requested;
         boolean accepts = true;
         boolean inaccessible;
         boolean denyRequest;
 
-        @Override public BluetoothTile.State state() {
+        @Override public SwitchTile.State state() {
             if (inaccessible) throw new SecurityException();
             return actual;
         }
@@ -30,7 +30,7 @@ public class BluetoothTileTest {
 
     @Test
     public void waitsForActualStateAndDoesNotSendADuplicateToggle() {
-        BluetoothTile tile = new BluetoothTile();
+        SwitchTile tile = new SwitchTile();
         FakeAdapter adapter = new FakeAdapter();
         assertEquals(REQUESTED, tile.press(adapter));
         assertTrue(adapter.requested);
@@ -56,7 +56,7 @@ public class BluetoothTileTest {
 
     @Test
     public void rejectedOrDeniedRequestsNeverFlipTheState() {
-        BluetoothTile tile = new BluetoothTile();
+        SwitchTile tile = new SwitchTile();
         FakeAdapter adapter = new FakeAdapter();
         adapter.actual = ON;
         adapter.accepts = false;
@@ -73,7 +73,7 @@ public class BluetoothTileTest {
 
     @Test
     public void aMissingOrInaccessibleAdapterRemainsUnavailable() {
-        BluetoothTile tile = new BluetoothTile();
+        SwitchTile tile = new SwitchTile();
         assertEquals(UNAVAILABLE, tile.press(null));
         assertEquals("", tile.actionLabel());
         FakeAdapter adapter = new FakeAdapter();
@@ -84,7 +84,7 @@ public class BluetoothTileTest {
 
     @Test
     public void timesOutWithoutShowingAChangeAndAllowsARetry() {
-        BluetoothTile tile = new BluetoothTile();
+        SwitchTile tile = new SwitchTile();
         FakeAdapter adapter = new FakeAdapter();
         assertEquals(REQUESTED, tile.press(adapter));
         assertTrue(tile.finishWait(adapter));

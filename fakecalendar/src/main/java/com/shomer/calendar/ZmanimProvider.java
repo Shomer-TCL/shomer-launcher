@@ -25,8 +25,8 @@ public final class ZmanimProvider extends ContentProvider {
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
         List<String> seg = uri.getPathSegments();
         if (seg.size() == 1 && seg.get(0).equals("place")) {
-            MatrixCursor c = new MatrixCursor(new String[]{"place_name", "place_set", "lat", "lon", "tz", "elevation", "source"});
-            c.addRow(new Object[]{PLACE, 1, 40.6331, -73.9967, java.util.TimeZone.getDefault().getID(), 0.0, 0});
+            MatrixCursor c = new MatrixCursor(new String[]{"place_name", "place_set", "lat", "lon", "tz", "elevation", "source", "names_he"});
+            c.addRow(new Object[]{PLACE, 1, 40.6331, -73.9967, java.util.TimeZone.getDefault().getID(), 0.0, 0, hebrew() ? 1 : 0});
             return c;
         }
         String date;
@@ -35,10 +35,15 @@ public final class ZmanimProvider extends ContentProvider {
         else throw new IllegalArgumentException("Unknown zmanim URI: " + uri);
         MatrixCursor c = new MatrixCursor(new String[]{"key", "label", "time_millis", "time_text", "late", "grp", "date", "place_name"});
         long now = System.currentTimeMillis();
-        row(c, "sunrise", "CI Early zman", now - 3_600_000L, date);
-        row(c, "candles", "CI Next zman", now + 2 * 3_600_000L, date);
-        row(c, "tzeis72", "CI Late zman", now + 3 * 3_600_000L, date);
+        row(c, "sunrise", hebrew() ? "הנץ החמה" : "CI Early zman", now - 3_600_000L, date);
+        row(c, "candles", hebrew() ? "הדלקת נרות" : "CI Next zman", now + 2 * 3_600_000L, date);
+        row(c, "tzeis72", hebrew() ? "צאת 72 דקות" : "CI Late zman", now + 3 * 3_600_000L, date);
         return c;
+    }
+
+    /** The e2e script switches the zman names' language with `settings put global ci_names_he 1`. */
+    private boolean hebrew() {
+        return android.provider.Settings.Global.getInt(getContext().getContentResolver(), "ci_names_he", 0) == 1;
     }
 
     private static void row(MatrixCursor c, String key, String label, long at, String date) {

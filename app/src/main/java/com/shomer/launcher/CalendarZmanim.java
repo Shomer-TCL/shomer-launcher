@@ -38,13 +38,15 @@ final class CalendarZmanim {
     final int status;
     final String place, date;
     final List<Zman> list;
+    /** The Calendar's zman names are in Hebrew letters (its Zmanim settings), so the whole card is too. */
+    final boolean hebrew;
 
-    private CalendarZmanim(int status, String place, String date, List<Zman> list) {
-        this.status = status; this.place = place; this.date = date; this.list = list;
+    private CalendarZmanim(int status, String place, String date, List<Zman> list, boolean hebrew) {
+        this.status = status; this.place = place; this.date = date; this.list = list; this.hebrew = hebrew;
     }
 
     private static CalendarZmanim fail(int status, String date) {
-        return new CalendarZmanim(status, "", date, Collections.<Zman>emptyList());
+        return new CalendarZmanim(status, "", date, Collections.<Zman>emptyList(), false);
     }
 
     /** The one line the card shows when it has no zmanim; null when it has them. */
@@ -54,8 +56,8 @@ final class CalendarZmanim {
             case NO_APP: return "Calendar app is not installed";
             case OLD_APP: return "Update Calendar to show zmanim";
             case NO_ACCESS: return "Can't read zmanim from Calendar";
-            case NO_PLACE: return "Set a location in Calendar > Zmanim";
-            default: return "No zmanim chosen in Calendar";
+            case NO_PLACE: return hebrew ? "קלייב א שטאט אין קאלענדאר, זמנים" : "Set a location in Calendar > Zmanim";
+            default: return hebrew ? "קיין זמנים אויסגעקליבן אין קאלענדאר" : "No zmanim chosen in Calendar";
         }
     }
 
@@ -63,10 +65,14 @@ final class CalendarZmanim {
     static CalendarZmanim read(Context c, String date) {
         try {
             String place;
+            int names; // 1 Hebrew, 0 English, -1 a Calendar before 0.1.3, which does not say
             try (Cursor p = c.getContentResolver().query(BASE.buildUpon().appendPath("place").build(), null, null, null, null)) {
                 if (p == null) return fail(installed(c) ? OLD_APP : NO_APP, date);
                 if (!p.moveToFirst()) return fail(OLD_APP, date);
-                if (p.getInt(p.getColumnIndexOrThrow("place_set")) == 0) return fail(NO_PLACE, date);
+                if (p.getInt(p.getColumnIndexOrThrow("place_set")) == 0) {
+                    return new CalendarZmanim(NO_PLACE, "", date, Collections.<Zman>emptyList(), names(p) == 1);
+                }
+                names = names(p);
                 place = p.getString(p.getColumnIndexOrThrow("place_name"));
             }
             List<Zman> out = new ArrayList<>();
@@ -77,14 +83,26 @@ final class CalendarZmanim {
                         at = z.getColumnIndexOrThrow("time_millis"), text = z.getColumnIndexOrThrow("time_text");
                 while (z.moveToNext()) out.add(new Zman(z.getString(key), z.getString(label), z.getLong(at), z.getString(text)));
             }
-            if (out.isEmpty()) return new CalendarZmanim(NONE_CHOSEN, place == null ? "" : place, date, out);
-            return new CalendarZmanim(OK, place == null ? "" : place, date, out);
+            boolean hebrew = names >= 0 ? names == 1 : !out.isEmpty() && hebrewLetters(out.get(0).label);
+            return new CalendarZmanim(out.isEmpty() ? NONE_CHOSEN : OK, place == null ? "" : place, date, out, hebrew);
         } catch (SecurityException e) {
             return fail(NO_ACCESS, date);
         } catch (RuntimeException e) {
             // An older or different calendar (missing columns, bad rows): say so rather than crash Home.
             return fail(OLD_APP, date);
         }
+    }
+
+    private static int names(Cursor place) {
+        int i = place.getColumnIndex("names_he");
+        return i < 0 ? -1 : place.getInt(i);
+    }
+
+    static boolean hebrewLetters(String s) {
+        for (int i = 0; s != null && i < s.length(); i++) {
+            if (s.charAt(i) >= '\u05D0' && s.charAt(i) <= '\u05F2') return true;
+        }
+        return false;
     }
 
     private static boolean installed(Context c) {

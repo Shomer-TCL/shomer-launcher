@@ -54,12 +54,20 @@ final class AlertsScreen extends Screen {
     boolean access;
 
     private final boolean[] on = new boolean[NAMES.length];
-    private final BluetoothTile bluetooth = new BluetoothTile();
+    private final SwitchTile bluetooth = new SwitchTile();
     private final Runnable bluetoothTimeout = () -> {
         if (bluetooth.finishWait(bluetoothAdapter()) && app.top() == this) {
             Launch.toast(app, "Bluetooth change not confirmed");
         }
         syncBluetoothTile();
+        paintTiles();
+    };
+    private final SwitchTile wifi = new SwitchTile();
+    private final Runnable wifiTimeout = () -> {
+        if (wifi.finishWait(wifiAdapter()) && app.top() == this) {
+            Launch.toast(app, "Wi-Fi change not confirmed");
+        }
+        syncWifiTile();
         paintTiles();
     };
     private final List<TextView> tileNames = new ArrayList<>();
@@ -114,6 +122,7 @@ final class AlertsScreen extends Screen {
             b.setContentDescription(NAMES[i]);
             final int k = i;
             b.setOnClickListener(v -> tile(k));
+            b.setOnLongClickListener(v -> tilePage(k));
             q.addView(b, new LinearLayout.LayoutParams(Look.px(40), Look.px(34)));
             TextView n = Look.text(c, NAMES[i], 9.5f, 400, Look.DIM);
             LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
@@ -168,10 +177,8 @@ final class AlertsScreen extends Screen {
 
     private void readTiles() {
         Context c = app;
-        try {
-            WifiManager w = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            on[WIFI] = w != null && w.isWifiEnabled();
-        } catch (RuntimeException e) { on[WIFI] = false; }
+        wifi.refresh(wifiAdapter());
+        syncWifiTile();
         bluetooth.refresh(bluetoothAdapter());
         syncBluetoothTile();
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
@@ -190,7 +197,15 @@ final class AlertsScreen extends Screen {
         paintTiles();
     }
 
-    void pauseBluetooth() {
+    void refreshWifi() {
+        wifi.refresh(wifiAdapter());
+        syncWifiTile();
+        paintTiles();
+    }
+
+    void pauseSwitches() {
+        if (view != null) view.removeCallbacks(wifiTimeout);
+        wifi.finishWait(wifiAdapter());
         if (view != null) view.removeCallbacks(bluetoothTimeout);
         bluetooth.finishWait(bluetoothAdapter());
     }
@@ -200,7 +215,37 @@ final class AlertsScreen extends Screen {
         tiles.get(BT).setContentDescription("Bluetooth, " + bluetooth.stateLabel());
     }
 
-    private static BluetoothTile.Adapter bluetoothAdapter() {
+    private void syncWifiTile() {
+        on[WIFI] = wifi.on();
+        tiles.get(WIFI).setContentDescription("Wi-Fi, " + wifi.stateLabel());
+    }
+
+    /** Android 10 and later let only system apps switch Wi-Fi; Home is one on the phone, elsewhere this says no. */
+    private SwitchTile.Adapter wifiAdapter() {
+        WifiManager platform = (WifiManager) app.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (platform == null) return null;
+        return new SwitchTile.Adapter() {
+            @Override public SwitchTile.State state() {
+                switch (platform.getWifiState()) {
+                    case WifiManager.WIFI_STATE_ENABLED: return SwitchTile.State.ON;
+                    case WifiManager.WIFI_STATE_DISABLED: return SwitchTile.State.OFF;
+                    case WifiManager.WIFI_STATE_ENABLING: return SwitchTile.State.TURNING_ON;
+                    case WifiManager.WIFI_STATE_DISABLING: return SwitchTile.State.TURNING_OFF;
+                    default: return SwitchTile.State.UNAVAILABLE;
+                }
+            }
+
+            @Override public boolean requestEnabled(boolean enabled) {
+                return platform.setWifiEnabled(enabled);
+            }
+        };
+    }
+
+    private boolean airplaneMode() {
+        return Settings.Global.getInt(app.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
+    }
+
+    private static SwitchTile.Adapter bluetoothAdapter() {
         BluetoothAdapter platform;
         try {
             platform = BluetoothAdapter.getDefaultAdapter();
@@ -208,14 +253,14 @@ final class AlertsScreen extends Screen {
             return null;
         }
         if (platform == null) return null;
-        return new BluetoothTile.Adapter() {
-            @Override public BluetoothTile.State state() {
+        return new SwitchTile.Adapter() {
+            @Override public SwitchTile.State state() {
                 switch (platform.getState()) {
-                    case BluetoothAdapter.STATE_ON: return BluetoothTile.State.ON;
-                    case BluetoothAdapter.STATE_OFF: return BluetoothTile.State.OFF;
-                    case BluetoothAdapter.STATE_TURNING_ON: return BluetoothTile.State.TURNING_ON;
-                    case BluetoothAdapter.STATE_TURNING_OFF: return BluetoothTile.State.TURNING_OFF;
-                    default: return BluetoothTile.State.UNAVAILABLE;
+                    case BluetoothAdapter.STATE_ON: return SwitchTile.State.ON;
+                    case BluetoothAdapter.STATE_OFF: return SwitchTile.State.OFF;
+                    case BluetoothAdapter.STATE_TURNING_ON: return SwitchTile.State.TURNING_ON;
+                    case BluetoothAdapter.STATE_TURNING_OFF: return SwitchTile.State.TURNING_OFF;
+                    default: return SwitchTile.State.UNAVAILABLE;
                 }
             }
 
@@ -245,8 +290,22 @@ final class AlertsScreen extends Screen {
         HomeActivity a = app;
         switch (k) {
             case WIFI:
-                Launch.wifiPanel(a);
-                return;
+                switch (wifi.press(wifiAdapter())) {
+                    case UNAVAILABLE:
+                        Launch.toast(a, "Wi-Fi isn’t available");
+                        break;
+                    case REJECTED:
+                        Launch.toast(a, airplaneMode() ? "Turn off airplane mode first" : "Wi-Fi can’t be switched here");
+                        break;
+                    case REQUESTED:
+                        view.removeCallbacks(wifiTimeout);
+                        if (wifi.busy()) view.postDelayed(wifiTimeout, 8_000);
+                        break;
+                    case BUSY:
+                        break;
+                }
+                syncWifiTile();
+                break;
             case BT:
                 switch (bluetooth.press(bluetoothAdapter())) {
                     case UNAVAILABLE:
@@ -623,7 +682,7 @@ final class AlertsScreen extends Screen {
         int ti = tiles.indexOf(f);
         String left = ai >= 0 && list.get(ai).isClearable() ? "Dismiss" : "Settings";
         String centre;
-        if (ti == WIFI) centre = "Open";
+        if (ti == WIFI) centre = wifi.actionLabel();
         else if (ti == BT) centre = bluetooth.actionLabel();
         else if (ti >= 0) centre = on[ti] ? "Off" : "On";
         else if (f == bright) centre = "";
@@ -671,11 +730,16 @@ final class AlertsScreen extends Screen {
         View f = view.findFocus();
         int ai = alerts.indexOf(f);
         if (ai >= 0) actions(list.get(ai));
-        else if (tiles.contains(f)) Launch.settingsPage(app, PAGES[tiles.indexOf(f)]);
+        else if (tiles.contains(f)) tilePage(tiles.indexOf(f));
         return true;
     }
 
-    /** Hold OK on a tile: its own page in Shomer Settings. */
+    /** Hold OK (or a finger) on a tile: its own page in Shomer Settings. */
+    private boolean tilePage(int k) {
+        Launch.settingsPage(app, PAGES[k]);
+        return true;
+    }
+
     private static final String[] PAGES = {
             "android.settings.WIFI_SETTINGS", "android.settings.BLUETOOTH_SETTINGS",
             "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
@@ -732,7 +796,7 @@ final class AlertsScreen extends Screen {
     void hidden() {
         if (view != null) view.removeCallbacks(headerTicker);
         app.model.unwatchAlerts(watcher);
-        pauseBluetooth();
+        pauseSwitches();
     }
 
     @Override
