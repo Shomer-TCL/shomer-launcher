@@ -18,6 +18,11 @@ import java.util.Set;
 public class LogicTest {
 
     @Test
+    public void mediatekLocationServiceIsNeverShown() {
+        assertTrue(AppRules.NEVER.contains("com.mediatek.gnss.nonframeworklbs"));
+    }
+
+    @Test
     public void gridEveryAppReachableFromTheFirst() {
         for (int count = 1; count <= 40; count++) {
             Set<Integer> seen = new HashSet<>();

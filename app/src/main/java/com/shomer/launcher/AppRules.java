@@ -22,7 +22,7 @@ final class AppRules {
             "com.android.contacts", "com.android.messaging", "com.android.mms", "com.google.android.apps.messaging",
             "com.android.gallery3d", "com.android.camera2", "com.android.deskclock", "com.android.calendar",
             "com.android.calculator2", "com.android.music", "com.android.soundrecorder", "com.android.email",
-            "com.shomer.keyboard", BuildInfo.SELF));
+            "com.shomer.keyboard", "com.mediatek.gnss.nonframeworklbs", BuildInfo.SELF));
 
     static final String PHONE = "com.shomer.phone", MESSAGES = "com.shomer.messages", CONTACTS = "com.shomer.contacts";
     static final String SETTINGS = "com.shomer.settings", CALENDAR = "com.shomer.calendar", STORE = "com.shomer.store";
