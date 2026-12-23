@@ -660,7 +660,7 @@ public class M3Test {
         assertSame(s.tiles.get(0), focus());
         assertEquals(3, s.alerts.size());
         assertNotNull(s.last);
-        assertArrayEquals(new String[]{"Settings", "Open", "Home"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"Settings", "Off", "Home"}, a.softKeyLabels());
         assertEquals(4, s.tiles.size());
         for (int i = 1; i <= 4; i++) {
             key(RIGHT);
