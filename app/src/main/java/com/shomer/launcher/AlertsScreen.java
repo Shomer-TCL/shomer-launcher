@@ -8,13 +8,9 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.StateListDrawable;
-import android.hardware.camera2.CameraCharacteristics;
-import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.view.Gravity;
@@ -35,16 +31,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The panel (mockup 5): the date, five quick tiles, brightness, then the live notifications from
+ * The panel (mockup 5): the date, four quick tiles, brightness, then the live notifications from
  * {@link NotifListener}. Up/Down walk tiles, brightness, each alert and Clear all, wrapping; Left/Right walk the
  * tiles (wrapping) and set the brightness. OK opens or switches; hold OK on an alert gives its actions, on a tile
  * that tile's page in Shomer Settings. No hint lines (owner, Dec 4).
  */
 final class AlertsScreen extends Screen {
 
-    static final int WIFI = 0, BT = 1, LIGHT = 2, VIBRATE = 3, DND = 4;
-    private static final String[] NAMES = {"Wi-Fi", "Bluetooth", "Light", "Vibrate", "DND"};
-    private static final char[] GLYPHS = {Icon.WIFI, Icon.BLUETOOTH, Icon.FLASHLIGHT_ON, Icon.VIBRATION, Icon.DO_NOT_DISTURB_ON};
+    static final int WIFI = 0, BT = 1, VIBRATE = 2, DND = 3;
+    private static final String[] NAMES = {"Wi-Fi", "Bluetooth", "Vibrate", "DND"};
+    private static final char[] GLYPHS = {Icon.WIFI, Icon.BLUETOOTH, Icon.VIBRATION, Icon.DO_NOT_DISTURB_ON};
     private static final Pattern CODE = Pattern.compile("(?<![\\d])(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\d])");
 
     /** The D-pad stops, in walk order; tests read them. */
@@ -57,7 +53,7 @@ final class AlertsScreen extends Screen {
     final List<StatusBarNotification> list = new ArrayList<>();
     boolean access;
 
-    private final boolean[] on = new boolean[5];
+    private final boolean[] on = new boolean[NAMES.length];
     private final BluetoothTile bluetooth = new BluetoothTile();
     private final Runnable bluetoothTimeout = () -> {
         if (bluetooth.finishWait(bluetoothAdapter()) && app.top() == this) {
@@ -74,19 +70,7 @@ final class AlertsScreen extends Screen {
     private final Runnable headerTicker = this::refreshAndPlanHeader;
     private Bar bar;
     private ScrollView scroll;
-    private String torchId;
-    private boolean torchOn;
     private final Runnable watcher = this::reload;
-
-    private final CameraManager.TorchCallback torchCb = new CameraManager.TorchCallback() {
-        @Override
-        public void onTorchModeChanged(String id, boolean enabled) {
-            if (id.equals(torchId)) {
-                torchOn = enabled;
-                paintTiles();
-            }
-        }
-    };
 
     @Override
     View build() {
@@ -117,7 +101,7 @@ final class AlertsScreen extends Screen {
         LinearLayout tg = new LinearLayout(c);
         tg.setPadding(Look.px(8), 0, Look.px(8), 0);
         tg.setClipChildren(false);
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < NAMES.length; i++) {
             LinearLayout q = new LinearLayout(c);
             q.setOrientation(LinearLayout.VERTICAL);
             q.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -190,7 +174,6 @@ final class AlertsScreen extends Screen {
         } catch (RuntimeException e) { on[WIFI] = false; }
         bluetooth.refresh(bluetoothAdapter());
         syncBluetoothTile();
-        on[LIGHT] = torchOn;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         on[VIBRATE] = am != null && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -243,7 +226,6 @@ final class AlertsScreen extends Screen {
     }
 
     private void paintTiles() {
-        on[LIGHT] = torchOn;
         for (int i = 0; i < tiles.size(); i++) {
             View b = tiles.get(i);
             int fill = on[i] ? Look.ACC : Look.CARD, line = on[i] ? Look.ACC : Look.LINE;
@@ -282,17 +264,6 @@ final class AlertsScreen extends Screen {
                 }
                 syncBluetoothTile();
                 break;
-            case LIGHT:
-                String id = torch();
-                if (id == null) { Launch.toast(a, "No flashlight"); break; }
-                try {
-                    CameraManager cm = (CameraManager) a.getSystemService(Context.CAMERA_SERVICE);
-                    cm.setTorchMode(id, !torchOn);
-                    torchOn = !torchOn;
-                } catch (Exception e) {
-                    Launch.toast(a, "The light is busy");
-                }
-                break;
             case VIBRATE:
                 AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
                 if (am == null) { Launch.toast(a, "Sound controls aren’t available"); break; }
@@ -321,22 +292,6 @@ final class AlertsScreen extends Screen {
                 break;
         }
         paintTiles();
-    }
-
-    /** The camera id with a flash, or null. */
-    private String torch() {
-        if (torchId != null) return torchId;
-        try {
-            CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
-            if (cm == null) return null;
-            for (String id : cm.getCameraIdList()) {
-                Boolean f = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                if (Boolean.TRUE.equals(f)) return torchId = id;
-            }
-        } catch (Exception ignored) {
-            // no camera service (or no camera): no light
-        }
-        return null;
     }
 
     // ---- brightness -------------------------------------------------------------------------------------------
@@ -720,9 +675,9 @@ final class AlertsScreen extends Screen {
         return true;
     }
 
-    /** Hold OK on a tile: its own page in Shomer Settings (the flashlight has none: the main page). */
+    /** Hold OK on a tile: its own page in Shomer Settings. */
     private static final String[] PAGES = {
-            "android.settings.WIFI_SETTINGS", "android.settings.BLUETOOTH_SETTINGS", "android.settings.SETTINGS",
+            "android.settings.WIFI_SETTINGS", "android.settings.BLUETOOTH_SETTINGS",
             "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
 
     @Override
@@ -769,13 +724,6 @@ final class AlertsScreen extends Screen {
         refreshAndPlanHeader();
         app.model.watchAlerts(watcher);
         if (!NotifListener.hasAccess(app)) NotifListener.rebind(app);
-        try {
-            CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
-            if (cm != null) {
-                torch();
-                cm.registerTorchCallback(torchCb, new Handler(Looper.getMainLooper()));
-            }
-        } catch (RuntimeException ignored) {}
         readTiles();
         reload();
     }
@@ -785,10 +733,6 @@ final class AlertsScreen extends Screen {
         if (view != null) view.removeCallbacks(headerTicker);
         app.model.unwatchAlerts(watcher);
         pauseBluetooth();
-        try {
-            CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
-            if (cm != null) cm.unregisterTorchCallback(torchCb);
-        } catch (RuntimeException ignored) {}
     }
 
     @Override

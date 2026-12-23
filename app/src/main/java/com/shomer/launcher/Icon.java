@@ -18,7 +18,6 @@ final class Icon {
     static final char PASSWORD = '\uF042';
     static final char STOREFRONT = '\uEA12';
     static final char SETTINGS = '\uE8B8';
-    static final char FLASHLIGHT_ON = '\uF00B';
     static final char VIBRATION = '\uE62D';
     static final char DO_NOT_DISTURB_ON = '\uE644';
     static final char WIFI = '\uE63E';
@@ -62,7 +61,6 @@ final class Icon {
     static final char GRID_VIEW = '\uE9B0';
     static final char WIFI_OFF = '\uE648';
     static final char BLUETOOTH_DISABLED = '\uE1A9';
-    static final char FLASHLIGHT_OFF = '\uF00A';
     static final char VOLUME_UP = '\uE050';
     static final char VOLUME_OFF = '\uE04F';
     static final char PERSON_ADD = '\uE7FE';
