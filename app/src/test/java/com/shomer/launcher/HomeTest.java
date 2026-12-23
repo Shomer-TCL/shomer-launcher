@@ -47,8 +47,10 @@ public class HomeTest {
     }
 
     @Test
-    public void startsOnMessages_dpadWalksTheDockAndCard() {
+    public void startsOnTheFirstFavorite_dpadWalksTheDockAndCard() {
         HomeScreen h = (HomeScreen) a.top();
+        assertSame(h.dockItems.get(0), Fixture.focused(a));
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(h.dockItems.get(1), Fixture.focused(a));
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(h.dockItems.get(2), Fixture.focused(a));
@@ -73,6 +75,7 @@ public class HomeTest {
     @Test
     public void backFromAppsRestoresThePreviouslyFocusedHomeDockItem() {
         HomeScreen h = (HomeScreen) a.top();
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(h.dockItems.get(2), Fixture.focused(a));
 

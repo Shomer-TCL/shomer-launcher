@@ -32,6 +32,27 @@ final class Launch {
         return startCompanion(a, i, AppRules.PHONE) || dialer(a, number);
     }
 
+    /** Shomer Phone's Home shortcuts (its HomeShortcutActivity, guarded by its CALL_SETTINGS permission). */
+    static final String ACTION_SPEED_DIAL = "com.shomer.phone.action.SPEED_DIAL";
+    static final String ACTION_TOGGLE_VIBRATE = "com.shomer.phone.action.TOGGLE_VIBRATE";
+    static final String EXTRA_DIGIT = "com.shomer.phone.extra.DIGIT";
+
+    /**
+     * Held digit 1-9 on Home: the same as holding it alone in the phone's dialer (1 voicemail, 2-9 the speed dial
+     * saved there; an empty slot leaves the digit typed in the dialer). A phone without the shortcut opens its
+     * dialer with the digit typed, as a short press does.
+     */
+    static boolean speedDial(Activity a, int digit) {
+        Intent i = new Intent(ACTION_SPEED_DIAL).putExtra(EXTRA_DIGIT, digit);
+        return startCompanion(a, i, AppRules.PHONE) || dialer(a, String.valueOf(digit));
+    }
+
+    /** Held # on Home: the dialer's ring/vibrate switch, with its toast. */
+    static boolean toggleVibrate(Activity a) {
+        Intent i = new Intent(ACTION_TOGGLE_VIBRATE);
+        return openedOrUnavailable(a, startCompanion(a, i, AppRules.PHONE), "Shomer Phone");
+    }
+
     static boolean message(Activity a, String number) {
         Intent i = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null));
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.MESSAGES), "Shomer Messages");

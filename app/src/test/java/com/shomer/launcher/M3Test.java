@@ -63,6 +63,9 @@ public class M3Test {
         NotifListener.fakeAccess = true;
         controller = Fixture.start();
         a = controller.get();
+        // Home starts on the first favorite (Phone); these tests work from Messages, the second dock place.
+        key(RIGHT);
+        assertSame(((HomeScreen) a.top()).dockItems.get(1), focus());
     }
 
     @After
@@ -209,6 +212,55 @@ public class M3Test {
             Fixture.idle();
         }
         assertArrayEquals(new String[]{"Alerts", "Open", "Apps"}, a.softKeyLabels());
+    }
+
+    @Test
+    public void home_holdDigitAsksThePhoneForThatSpeedDial_withoutOpeningTheDialer() {
+        for (int d = 1; d <= 9; d++) {
+            Fixture.hold(a, KeyEvent.KEYCODE_0 + d);
+            Intent in = started();
+            assertNotNull("hold " + d, in);
+            assertEquals(Launch.ACTION_SPEED_DIAL, in.getAction());
+            assertEquals(AppRules.PHONE, in.getPackage());
+            assertEquals(d, in.getIntExtra(Launch.EXTRA_DIGIT, -1));
+            assertNull("the release after a hold opens nothing more", started());
+            assertTrue(a.top() instanceof HomeScreen);
+        }
+        // hold 0 has no speed dial: its release opens the dialer with 0, as a short press does
+        Fixture.hold(a, KeyEvent.KEYCODE_0);
+        Intent zero = started();
+        assertNotNull(zero);
+        assertEquals(Intent.ACTION_DIAL, zero.getAction());
+        assertEquals("0", zero.getData().getSchemeSpecificPart());
+        assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void home_holdPoundAsksThePhoneToToggleVibrate() {
+        Fixture.hold(a, KeyEvent.KEYCODE_POUND);
+        Intent in = started();
+        assertNotNull(in);
+        assertEquals(Launch.ACTION_TOGGLE_VIBRATE, in.getAction());
+        assertEquals(AppRules.PHONE, in.getPackage());
+        assertNull(started());
+        // a short # still opens the dialer with #
+        key(KeyEvent.KEYCODE_POUND);
+        assertEquals(Intent.ACTION_DIAL, started().getAction());
+    }
+
+    @Test
+    public void endGoesBackToTheFirstFavorite() {
+        HomeScreen home = (HomeScreen) a.top();
+        key(RIGHT);
+        assertSame(home.dockItems.get(2), focus());
+        key(KeyEvent.KEYCODE_ENDCALL);
+        assertSame(home.dockItems.get(0), focus());
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertTrue(a.top() instanceof AppsScreen);
+        key(KeyEvent.KEYCODE_ENDCALL);
+        assertSame(home, a.top());
+        assertSame(home.dockItems.get(0), focus());
+        assertEquals(0, a.focusRescues);
     }
 
     @Test

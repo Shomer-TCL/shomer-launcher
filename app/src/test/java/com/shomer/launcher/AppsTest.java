@@ -200,16 +200,56 @@ public class AppsTest {
     }
 
     @Test
+    public void gridTilesFitTheRealBodyHeight() {
+        for (int mode : new int[]{AppsScreen.GRID, AppsScreen.BIG}) {
+            AppsScreen s = open(mode);
+            settle();
+            int bodyHeight = s.body.getHeight();
+            assertTrue("body laid out", bodyHeight > 0);
+            int rows = s.perPage() / s.cols();
+            int want = Math.min(Look.px(74), (bodyHeight - Look.px(4) * (rows - 1)) / rows);
+            assertEquals(want, s.tileHeight(rows));
+            for (View tile : s.items) {
+                View line = (View) tile.getParent();
+                assertEquals(want, tile.getHeight());
+                assertTrue("tile bottom " + (line.getTop() + tile.getBottom()) + " > body " + bodyHeight,
+                        line.getTop() + tile.getBottom() <= bodyHeight);
+            }
+        }
+    }
+
+    /** Lets the layout, the posted tile fit and the layout after it run. */
+    static void settle() {
+        for (int i = 0; i < 3; i++) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    @Test
+    public void tileHeightIsTheFullTileWhenThereIsRoom() {
+        AppsScreen s = open(AppsScreen.GRID);
+        settle();
+        s.body.layout(0, 0, s.body.getWidth(), Look.px(74) * 3 + Look.px(4) * 2 + 40);
+        assertEquals(Look.px(74), s.tileHeight(3));
+        s.body.layout(0, 0, s.body.getWidth(), 200);
+        assertEquals(Math.min(Look.px(74), (200 - Look.px(4) * 2) / 3), s.tileHeight(3));
+    }
+
+    @Test
     public void backAndEndGoHome_withFocusOnHomesStart() {
         open(AppsScreen.GRID);
         Fixture.key(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof HomeScreen);
         HomeScreen h = (HomeScreen) a.top();
-        assertSame(h.dockItems.get(1), Fixture.focused(a));
+        assertSame(h.dockItems.get(0), Fixture.focused(a));
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_ENDCALL);
         assertTrue(a.top() instanceof HomeScreen);
+        // End lands on the first favorite, whatever was focused before.
+        assertSame(h.dockItems.get(0), Fixture.focused(a));
         // Right past the dock's last app opens Apps too.
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);

@@ -22,7 +22,9 @@ import java.util.TimeZone;
  * Home (mockup launcher-1-home): clock, date, Hebrew date, the next-zman card and the dock.
  * Keys: Left/Right walk the dock (Left past the first item opens Alerts, Right past the last opens Apps),
  * Up goes to the card, Down back to the dock; soft keys Alerts / Open / Apps, hold right = Home settings;
- * digits, * and # open the phone's dial pad with that key typed; Call opens the phone.
+ * digits, * and # open the phone's dial pad with that key typed; hold 1-9 = that speed dial (1 voicemail),
+ * hold # = ring / vibrate, both done by the phone app as in its dialer; Call opens the phone;
+ * End comes back here with the focus on the first favorite.
  */
 final class HomeScreen extends Screen implements Model.Listener {
     static final String CARD_KEY = "homeCard"; // 0 zmanim, 1 off
@@ -342,8 +344,7 @@ final class HomeScreen extends Screen implements Model.Listener {
 
     @Override
     View first() {
-        // Focus starts on Messages (second dock item), as in the mockup; else the first; else the card.
-        if (dockItems.size() > 1) return dockItems.get(1);
+        // Focus starts (and End comes back) on the first favorite on the dock; else the card.
         if (!dockItems.isEmpty()) return dockItems.get(0);
         return card.getVisibility() == View.VISIBLE ? card : null;
     }
@@ -355,7 +356,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         return new String[]{"Alerts", center, "Apps"};
     }
 
-    private int lastDock = 1;
+    private int lastDock = 0;
     private String lastDockKey;
 
     /** The dock place being moved (hold OK, Move), or -1. Left/Right carry it; OK places; Back cancels. */
@@ -487,6 +488,15 @@ final class HomeScreen extends Screen implements Model.Listener {
         return true;
     }
 
+    /** Hold 1-9: as in the phone's dialer, 1 calls voicemail and 2-9 call the speed dial saved on it. */
+    @Override
+    boolean digitHold(int d) {
+        if (moving >= 0) return true;
+        if (d < 1 || d > 9) return false; // hold 0: the release still opens the dialer with 0
+        Launch.speedDial(app, d);
+        return true;
+    }
+
     @Override
     boolean star() {
         if (moving >= 0) return true;
@@ -498,6 +508,14 @@ final class HomeScreen extends Screen implements Model.Listener {
     boolean pound() {
         if (moving >= 0) return true;
         Launch.dialer(app, "#");
+        return true;
+    }
+
+    /** Hold #: ring / vibrate, as holding # in the phone's dialer. */
+    @Override
+    boolean poundHold() {
+        if (moving >= 0) return true;
+        Launch.toggleVibrate(app);
         return true;
     }
 

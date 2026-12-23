@@ -52,6 +52,8 @@ abstract class Screen {
     boolean backHold() { return false; }
     /** 0-9; true when used. */
     boolean digit(int d) { return false; }
+    /** A held 0-9; true when used (then its release does nothing). */
+    boolean digitHold(int d) { return false; }
     boolean star() { return false; }
     boolean pound() { return false; }
     boolean poundHold() { return false; }

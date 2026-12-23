@@ -399,6 +399,8 @@ public class HomeActivity extends Activity {
 
     private boolean hold(Screen s, int code) {
         if (isOk(code)) return s.okHold();
+        int d = digitOf(code);
+        if (d >= 0) return s.digitHold(d);
         switch (code) {
             case KeyEvent.KEYCODE_BACK: return s.backHold();
             case KeyEvent.KEYCODE_SOFT_LEFT:
