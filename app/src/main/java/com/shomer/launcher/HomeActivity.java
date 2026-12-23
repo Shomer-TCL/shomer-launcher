@@ -57,6 +57,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        TclMenuBar.beforeContent(this);   // no TCL "dead" soft-key strip over our bar (see TclMenuBar)
         Look.init(this);
         prefs = new Prefs(this);
         Look.text = prefs.textSize();
@@ -82,6 +83,7 @@ public class HomeActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         setContentView(frame);
+        TclMenuBar.afterContent(this);
         frame.getViewTreeObserver().addOnGlobalFocusChangeListener((a, b) -> refreshKeys());
 
         softKeysShown(!prefs.getBool(SettingsScreen.SOFT_KEYS, false));

@@ -5,7 +5,8 @@
         <item name="android:colorBackground">#0B0E13</item>
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">#10141A</item>
+        <!-- transparent: a TCL MenuBar that survives TclMenuBar is see-through, not a dead strip over our bar -->
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowNoTitle">true</item>
