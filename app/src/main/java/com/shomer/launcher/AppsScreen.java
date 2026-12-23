@@ -9,6 +9,7 @@ import android.text.style.TypefaceSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -118,6 +119,10 @@ final class AppsScreen extends Screen implements Model.Listener {
         body.setClipChildren(false);
         body.setClipToPadding(false);
         col.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        // The tiles fit the real body height: the TCL screen leaves less room than three full tiles need.
+        body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t != ob - ot) body.post(this::fitTiles);
+        });
 
         app.model.listen(this);
         load(null);
@@ -169,7 +174,7 @@ final class AppsScreen extends Screen implements Model.Listener {
                 line.setClipChildren(false);
                 for (int k = 0; k < cols; k++) {
                     int s = r * cols + k;
-                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, Look.px(moving() ? 68 : 74), 1);
+                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, tileHeight(rows), 1);
                     if (k > 0) tp.leftMargin = Look.px(4);
                     if (s < n) line.addView(tile(shown.get(from + s), s), tp);
                     else line.addView(new View(app), tp);
@@ -204,6 +209,35 @@ final class AppsScreen extends Screen implements Model.Listener {
         title.setText(moving() ? "Move " + shown.get(index).label : "Apps");
         if (view != null) focusIndex();
         if (app != null) app.refreshKeys();
+    }
+
+    /**
+     * One tile's height for `rows` rows: the full tile (74, or 68 while moving) when it fits, else what the
+     * body really has, less the 4 px gaps between the rows. Before the first layout the full tile is used.
+     */
+    int tileHeight(int rows) {
+        int full = Look.px(moving() ? 68 : 74);
+        int h = body == null ? 0 : body.getHeight() - body.getPaddingTop() - body.getPaddingBottom();
+        if (h <= 0 || rows <= 0) return full;
+        return Math.max(1, Math.min(full, (h - Look.px(4) * (rows - 1)) / rows));
+    }
+
+    /** Sets every grid tile to {@link #tileHeight} for the body's current height. */
+    void fitTiles() {
+        if (body == null || mode == LIST || shown.isEmpty()) return;
+        int rows = perPage() / cols(), h = tileHeight(rows);
+        for (int r = 0; r < body.getChildCount(); r++) {
+            if (!(body.getChildAt(r) instanceof LinearLayout)) continue;
+            LinearLayout line = (LinearLayout) body.getChildAt(r);
+            for (int k = 0; k < line.getChildCount(); k++) {
+                View t = line.getChildAt(k);
+                ViewGroup.LayoutParams lp = t.getLayoutParams();
+                if (lp != null && lp.height != h) {
+                    lp.height = h;
+                    t.setLayoutParams(lp);
+                }
+            }
+        }
     }
 
     private LinearLayout.LayoutParams rowParams() {
