@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CI only: stands in for Shomer Calendar's zmanim provider and zmanim screen on the emulator. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <permission
+        android:name="com.shomer.calendar.permission.READ_ZMANIM"
+        android:protectionLevel="signature" />
+
+    <application android:label="CI Fake Calendar" android:allowBackup="false">
+        <provider
+            android:name=".ZmanimProvider"
+            android:authorities="com.shomer.calendar.zmanim"
+            android:exported="true"
+            android:permission="com.shomer.calendar.permission.READ_ZMANIM" />
+        <activity
+            android:name=".ZmanimActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.shomer.calendar.action.ZMANIM" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

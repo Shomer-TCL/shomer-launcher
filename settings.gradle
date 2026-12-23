@@ -2,3 +2,4 @@ pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal()
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "shomer-launcher"
 include(":app")
+include(":fakecalendar") // CI only: a stand-in Calendar for the emulator test

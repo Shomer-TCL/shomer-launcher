@@ -1,0 +1,60 @@
+package com.shomer.calendar;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * CI only: Shomer Calendar's zmanim provider as the launcher reads it (the same URIs and columns), with fixed rows
+ * around the moment asked: one an hour ago, one in two hours, one in three. The place is "CI Test City".
+ */
+public final class ZmanimProvider extends ContentProvider {
+    static final String PLACE = "CI Test City";
+
+    @Override
+    public boolean onCreate() { return true; }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
+        List<String> seg = uri.getPathSegments();
+        if (seg.size() == 1 && seg.get(0).equals("place")) {
+            MatrixCursor c = new MatrixCursor(new String[]{"place_name", "place_set", "lat", "lon", "tz", "elevation", "source"});
+            c.addRow(new Object[]{PLACE, 1, 40.6331, -73.9967, java.util.TimeZone.getDefault().getID(), 0.0, 0});
+            return c;
+        }
+        String date;
+        if (seg.size() == 1 && seg.get(0).equals("today")) date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        else if (seg.size() == 2 && seg.get(0).equals("date")) date = seg.get(1);
+        else throw new IllegalArgumentException("Unknown zmanim URI: " + uri);
+        MatrixCursor c = new MatrixCursor(new String[]{"key", "label", "time_millis", "time_text", "late", "grp", "date", "place_name"});
+        long now = System.currentTimeMillis();
+        row(c, "sunrise", "CI Early zman", now - 3_600_000L, date);
+        row(c, "candles", "CI Next zman", now + 2 * 3_600_000L, date);
+        row(c, "tzeis72", "CI Late zman", now + 3 * 3_600_000L, date);
+        return c;
+    }
+
+    private static void row(MatrixCursor c, String key, String label, long at, String date) {
+        String text = new SimpleDateFormat("h:mm a", Locale.US).format(new Date(at));
+        c.addRow(new Object[]{key, label, at, text, 0, 0, date, PLACE});
+    }
+
+    @Override
+    public String getType(Uri uri) { return null; }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] args) { throw new UnsupportedOperationException(); }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] args) { throw new UnsupportedOperationException(); }
+}

@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+// CI only: a stand-in for Shomer Calendar (same package, permission and zmanim provider) that the
+// emulator test installs next to the launcher's debug APK. Never part of a release or the ROM.
+android {
+    namespace 'com.shomer.calendar'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.shomer.calendar'
+        minSdk 30
+        targetSdk 30
+        versionCode 1
+        versionName 'ci-fake'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false; disable 'ExpiredTargetSdkVersion' }
+}

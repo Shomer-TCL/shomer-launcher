@@ -3,7 +3,9 @@
 import os
 import subprocess
 import tempfile
+import re
 import time
+from datetime import date
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -123,13 +125,72 @@ def focused_label(nodes):
                  if n.get("focused") == "true" and n.get("content-desc")), None)
 
 
-def main():
-    add_drawer_fixture()
-    install("app/build/outputs/apk/debug", PACKAGE)
+# ---- the home zmanim card: it shows what the Calendar app's zmanim provider gives ----------------------
+CALENDAR = "com.shomer.calendar"
+READ_ZMANIM = CALENDAR + ".permission.READ_ZMANIM"
+
+
+def contains(nodes, part):
+    return any(part in (n.get("text") or "") or part in (n.get("content-desc") or "") for n in nodes)
+
+
+def wait_contains(part, seconds=30):
+    return eventually(part, tree, lambda nodes: contains(nodes, part), seconds)
+
+
+def start_home():
     output = adb("shell", "am", "start", "-W", "-n", ENTRY)
     assert "Status: ok" in output, output
     active(ENTRY)
+
+
+def card_without_calendar():
+    # The emulator has no Shomer Calendar: the card says so in one line, and Home works.
+    assert "package:" + CALENDAR not in adb("shell", "pm", "list", "packages").split(), "emulator has a Calendar"
+    wait_contains("Calendar app is not installed")
+    print("Home zmanim card without the Calendar: one-line message passed")
+
+
+def card_from_calendar():
+    # A stand-in Calendar (fakecalendar module: same package, signature permission and provider), built in the
+    # same Gradle run, so it carries the launcher's debug key. The Calendar defines the permission, so it goes
+    # first and the launcher is installed again after it.
+    adb("uninstall", PACKAGE)
+    fakes = list(Path("fakecalendar/build/outputs/apk/debug").glob("*.apk"))
+    if len(fakes) != 1:
+        raise AssertionError(f"Expected one fake Calendar APK, found {fakes}")
+    assert "Success" in adb("install", "-t", str(fakes[0]))
+    install("app/build/outputs/apk/debug", PACKAGE)
+    perms = adb("shell", "dumpsys", "package", PACKAGE)
+    assert re.search(re.escape(READ_ZMANIM) + r": granted=true", perms), "launcher was not granted " + READ_ZMANIM
+    start_home()
+    nodes = wait_contains("CI Next zman")
+    assert contains(nodes, "CI Test City"), "card does not show the Calendar's place"
+    assert not contains(nodes, "Calendar app is not installed")
+    key("KEYCODE_DPAD_UP")
+    eventually("card focus", tree, lambda n: (focused_label(n) or "").startswith("CI Next zman"))
+    key("KEYCODE_DPAD_RIGHT")  # the Calendar's next zman after it
+    wait_contains("CI Late zman")
+    wait_contains("3/3 · CI Test City")
+    key("KEYCODE_DPAD_LEFT")
+    eventually("card back on the next zman", tree, lambda n: (focused_label(n) or "").startswith("CI Next zman"))
+    key("KEYCODE_DPAD_CENTER")  # OK: the Calendar's zmanim screen, on the card's day
+    active(CALENDAR + "/.ZmanimActivity")
+    shown = wait_contains("CI zmanim day ")
+    day = next(int(m.group(1)) for n in shown for m in [re.search(r"CI zmanim day (-?\d+)", n.get("text") or "")] if m)
+    y, mo, d = map(int, adb("shell", "date", "+%Y-%m-%d").split("-"))
+    today = date(y, mo, d).toordinal() - date(1970, 1, 1).toordinal()
+    assert abs(day - today) <= 1, f"zmanim screen opened for day {day}, expected about {today}"
+    key("KEYCODE_BACK")
+    print("Home zmanim card from the Calendar's provider (place, zmanim, Left/Right, OK opens zmanim) passed")
+
+
+def main():
+    add_drawer_fixture()
+    install("app/build/outputs/apk/debug", PACKAGE)
+    start_home()
     wait_text("Alerts")  # The Home soft key caption, not a listener operation.
+    card_without_calendar()
     key("KEYCODE_SOFT_RIGHT")
     before = eventually("Apps drawer and fixture aliases", tree, drawer)
     start = focused_label(before)
@@ -145,6 +206,7 @@ def main():
     active(ENTRY)
     eventually("return to Home", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
+    card_from_calendar()
 
 
 if __name__ == "__main__":
