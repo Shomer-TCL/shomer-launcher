@@ -43,6 +43,21 @@ public class ShortcutUnavailableTest {
     }
 
     @Test
+    public void callKeyWithoutThePhonesCallButtonFallsBackToItsDialer() {
+        try (var controller = Robolectric.buildActivity(UnavailableActivity.class).setup()) {
+            UnavailableActivity activity = controller.get();
+            assertFalse(Launch.callButton(activity));
+            assertTrue(activity.attempts.size() >= 2);
+            assertEquals(Intent.ACTION_CALL_BUTTON, activity.attempts.get(0).getAction());
+            assertEquals(Intent.ACTION_DIAL, activity.attempts.get(1).getAction());
+            for (Intent attempt : activity.attempts) {
+                assertEquals(AppRules.PHONE, attempt.getPackage());
+            }
+            assertEquals("Shomer Phone isn’t available", ShadowToast.getTextOfLatestToast());
+        }
+    }
+
+    @Test
     public void missingNumberShortcutIsNotSilentlyRedirected() {
         try (var controller = Robolectric.buildActivity(UnavailableActivity.class).setup()) {
             UnavailableActivity activity = controller.get();

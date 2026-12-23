@@ -425,7 +425,7 @@ public class HomeActivity extends Activity {
             case KeyEvent.KEYCODE_STAR: s.star(); return;
             case KeyEvent.KEYCODE_POUND: s.pound(); return;
             case KeyEvent.KEYCODE_CALL:
-                if (!s.call()) Launch.dialer(this, null);
+                if (!s.call()) Launch.callButton(this);
                 return;
             case KeyEvent.KEYCODE_ENDCALL: home(); return;
             default:

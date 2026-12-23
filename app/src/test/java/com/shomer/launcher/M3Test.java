@@ -236,6 +236,18 @@ public class M3Test {
     }
 
     @Test
+    public void callKeySendsThePhonesCallButton_notItsDialer() {
+        key(KeyEvent.KEYCODE_CALL);
+        Intent in = started();
+        assertNotNull(in);
+        assertEquals(Intent.ACTION_CALL_BUTTON, in.getAction());
+        assertEquals(AppRules.PHONE, in.getPackage());
+        assertNull(in.getData());
+        assertNull("only the one intent", started());
+        assertTrue(a.top() instanceof HomeScreen);
+    }
+
+    @Test
     public void home_holdPoundAsksThePhoneToToggleVibrate() {
         Fixture.hold(a, KeyEvent.KEYCODE_POUND);
         Intent in = started();

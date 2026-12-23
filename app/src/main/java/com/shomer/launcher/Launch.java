@@ -27,6 +27,14 @@ final class Launch {
         return openedOrUnavailable(a, opened, "Shomer Phone");
     }
 
+    /**
+     * The green Call key: Shomer Phone's CALL_BUTTON (the call screen during a call, else its call history). A ringing
+     * call is answered by Android before the key gets here. A phone that can't take it opens its dialer.
+     */
+    static boolean callButton(Activity a) {
+        return startCompanion(a, new Intent(Intent.ACTION_CALL_BUTTON), AppRules.PHONE) || dialer(a, null);
+    }
+
     static boolean call(Activity a, String number) {
         Intent i = new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null));
         return startCompanion(a, i, AppRules.PHONE) || dialer(a, number);
@@ -39,7 +47,7 @@ final class Launch {
 
     /**
      * Held digit 1-9 on Home: the same as holding it alone in the phone's dialer (1 voicemail, 2-9 the speed dial
-     * saved there; an empty slot leaves the digit typed in the dialer). A phone without the shortcut opens its
+     * saved there; an empty slot asks "Speed dial N is empty. Set it now?"). A phone without the shortcut opens its
      * dialer with the digit typed, as a short press does.
      */
     static boolean speedDial(Activity a, int digit) {
