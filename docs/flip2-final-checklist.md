@@ -14,7 +14,7 @@ Record the hardware model, stock/managed ROM, Android/build version, package ver
 ## Launcher follow-up
 - Preview a Home dock move, interrupt with a package refresh or leave and return. Check that only Place saves it, Back restores the original order, and disappearing apps never transfer a held action to another app.
 - Change availability while Home or its options are open. Verify D-pad focus follows the same app when it survives, and Move does not retarget an app that took the old slot.
-- Before dawn on a weekday, select a city whose civil date differs from the device clock. Check that the card uses that city’s sunrise and displays the time in the device’s zone.
+- Home zmanim card: change the place and the zmanim turned on in Calendar > Zmanim. Check that the card shows the same place and zmanim (Left/Right on the card walks them, OK opens the Calendar's zmanim screen); with the Calendar removed or no place set there, the card shows one line and Home keeps working.
 - With access denied or revoked, verify that the brightness track only shows the value Android reports. Confirm Alerts and the Home clock refresh after returning from another app.
 
 ## Release boundary

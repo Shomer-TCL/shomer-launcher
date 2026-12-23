@@ -16,6 +16,8 @@ final class Prefs {
 
     Prefs(Context c) {
         p = c.getSharedPreferences("home", Context.MODE_PRIVATE);
+        // 0.1.3: the zmanim card takes its place and zmanim from the Calendar app; the old Home city is dropped.
+        if (p.contains("city")) p.edit().remove("city").apply();
     }
 
     private static String join(Collection<String> l) {

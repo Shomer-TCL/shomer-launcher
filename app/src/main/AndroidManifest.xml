@@ -12,11 +12,14 @@
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- Shomer Phone's own permission: lets Home's held digits place speed dials and hold # toggle vibrate -->
     <uses-permission android:name="com.shomer.phone.permission.CALL_SETTINGS" />
+    <!-- Shomer Calendar's own permission (signature): the home zmanim card reads the Calendar's zmanim -->
+    <uses-permission android:name="com.shomer.calendar.permission.READ_ZMANIM" />
 
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
         </intent>
+        <package android:name="com.shomer.calendar" />
     </queries>
 
     <application

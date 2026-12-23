@@ -2,8 +2,11 @@ package com.shomer.launcher;
 
 import android.app.AlarmManager;
 import android.content.Context;
+import android.database.ContentObserver;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -12,14 +15,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Home (mockup launcher-1-home): clock, date, Hebrew date, the next-zman card and the dock.
+ * Home (mockup launcher-1-home): clock, date, Hebrew date, the zmanim card and the dock.
+ * The card shows the Calendar app's zmanim (its place and the zmanim it has on, see CalendarZmanim): the next one,
+ * and on the card Left/Right step through the day's others; OK opens the Calendar's zmanim screen.
  * Keys: Left/Right walk the dock (Left past the first item opens Alerts, Right past the last opens Apps),
  * Up goes to the card, Down back to the dock; soft keys Alerts / Open / Apps, hold right = Home settings;
  * digits, * and # open the phone's dial pad with that key typed; hold 1-9 = that speed dial (1 voicemail),
@@ -28,8 +35,8 @@ import java.util.TimeZone;
  */
 final class HomeScreen extends Screen implements Model.Listener {
     static final String CARD_KEY = "homeCard"; // 0 zmanim, 1 off
-    TextView time, ampm, alarm, date, hdEn, hdHe, cardTitle, cardSub, cardAt, cardIn, cardIcon;
-    View card, alarmRow;
+    TextView time, ampm, alarm, date, hdEn, hdHe, cardTitle, cardSub, cardAt, cardIn, cardIcon, cardMsg;
+    View card, alarmRow, cardRight;
     LinearLayout dock;
     final List<View> dockItems = new ArrayList<>();
     final List<App> dockApps = new ArrayList<>();
@@ -113,6 +120,12 @@ final class HomeScreen extends Screen implements Model.Listener {
         cardSub.setPadding(0, Look.px(1), 0, 0);
         mid.addView(cardTitle);
         mid.addView(cardSub);
+        // When there are no zmanim to show: one message instead (no Calendar, no place set there, ...).
+        cardMsg = Look.text(c, "", 12, 500, Look.TX);
+        cardMsg.setSingleLine(false);
+        cardMsg.setMaxLines(2);
+        cardMsg.setVisibility(View.GONE);
+        mid.addView(cardMsg);
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -2, 1);
         mp.leftMargin = Look.px(9);
         k.addView(mid, mp);
@@ -126,8 +139,12 @@ final class HomeScreen extends Screen implements Model.Listener {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-2, -2);
         rp.leftMargin = Look.px(9);
         k.addView(right, rp);
+        cardRight = right;
         card = k;
-        card.setOnClickListener(v -> { if (dockMove == null) Launch.calendar(app); });
+        card.setOnClickListener(v -> { if (dockMove == null) openCard(); });
+        card.setOnFocusChangeListener((v, f) -> {
+            if (!f && browse >= 0) { browse = -1; paintCard(now()); }
+        });
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.setMargins(Look.px(10), Look.px(12), Look.px(10), 0);
         col.addView(card, cp);
@@ -143,6 +160,7 @@ final class HomeScreen extends Screen implements Model.Listener {
 
         app.model.listen(this);
         fillDock();
+        observe();
         tick();
         return root;
     }
@@ -257,6 +275,10 @@ final class HomeScreen extends Screen implements Model.Listener {
     @Override
     public void changed() {
         fillDock();
+        // Packages changed (the Calendar installed, updated or removed?): read its zmanim again.
+        stale = true;
+        observe();
+        if (view != null) paintCard(now());
         app.refreshKeys();
     }
 
@@ -275,6 +297,8 @@ final class HomeScreen extends Screen implements Model.Listener {
         if (moving >= 0) endMove(false); // End or Home pressed mid-move: put it back
         time.setTypeface(Look.face(app.prefs.getBool(SettingsScreen.CLOCK_BOLD, false) ? 600 : 250));
         view.removeCallbacks(ticker);
+        stale = true; // the Calendar's zmanim settings may have changed while Home was away
+        observe();
         tickAndPlan();
     }
 
@@ -310,26 +334,124 @@ final class HomeScreen extends Screen implements Model.Listener {
             alarm.setText(at.format(new Date(next)));
         }
 
-        boolean show = app.prefs.getInt(CARD_KEY, 0) == 0;
-        card.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (show) {
-            Zmanim.City city = city();
-            NextCard nc = NextCard.compute(now, city);
-            cardIcon.setText(String.valueOf(nc.glyph));
-            cardIcon.setTextColor(nc.color);
-            cardTitle.setText(nc.title);
-            cardSub.setText(nc.sub);
-            SimpleDateFormat at = new SimpleDateFormat(h24 ? "H:mm" : "h:mm a", Locale.US);
-            at.setTimeZone(tz);
-            cardAt.setText(nc.at > 0 ? at.format(new Date(nc.at)) : "—");
-            cardIn.setText(nc.at > 0 ? NextCard.until(now, nc.at) : "");
+        paintCard(now);
+    }
+
+    // ---- the zmanim card: what the Calendar app shows -------------------------------------------------------
+
+    /** The Calendar's zmanim for the card: today's, or tomorrow's once today's have all passed. */
+    private CalendarZmanim day;
+    private String dayFor;
+    /** The Calendar told us its zmanim settings changed (or Home came back): read them again. */
+    private boolean stale = true;
+    /** The zman picked with Left/Right on the card (index in day.list), or -1 = the next one. */
+    int browse = -1;
+    private boolean observing;
+    private final ContentObserver calendarChanged = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange) {
+            stale = true;
+            if (view != null) paintCard(now());
+        }
+    };
+
+    /** Hear the Calendar's changes. Fails while it (or its provider, or our access) is missing: tried again later. */
+    private void observe() {
+        if (observing) return;
+        try {
+            app.getContentResolver().registerContentObserver(CalendarZmanim.BASE, true, calendarChanged);
+            observing = true;
+        } catch (RuntimeException e) {
+            observing = false;
         }
     }
 
-    Zmanim.City city() {
-        int i = app.prefs.getInt("city", -1);
-        if (i < 0 || i >= Zmanim.CITIES.length) i = Zmanim.guessCity(TimeZone.getDefault().getID());
-        return Zmanim.CITIES[i];
+    static String dayKey(long now, int plusDays) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(now);
+        c.add(Calendar.DAY_OF_MONTH, plusDays);
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(c.getTimeZone());
+        return f.format(c.getTime());
+    }
+
+    CalendarZmanim zmanim(long now) {
+        String today = dayKey(now, 0);
+        boolean fresh = !stale && day != null && today.equals(dayFor)
+                && (day.status != CalendarZmanim.OK || !day.date.equals(today) || day.next(now) >= 0);
+        if (fresh) return day;
+        String had = day == null ? null : day.date;
+        stale = false;
+        dayFor = today;
+        CalendarZmanim d = CalendarZmanim.read(app, today);
+        if (d.status == CalendarZmanim.OK && d.next(now) < 0) {
+            CalendarZmanim tomorrow = CalendarZmanim.read(app, dayKey(now, 1));
+            if (tomorrow.status == CalendarZmanim.OK) d = tomorrow;
+        }
+        if (d.status != CalendarZmanim.OK || !d.date.equals(had) || browse >= d.list.size()) browse = -1;
+        day = d;
+        return d;
+    }
+
+    /** The index of the zman the card shows. */
+    private int shownIndex(CalendarZmanim d, long now) {
+        if (browse >= 0 && browse < d.list.size()) return browse;
+        int n = d.next(now);
+        return n >= 0 ? n : d.list.size() - 1;
+    }
+
+    void paintCard(long now) {
+        boolean show = app.prefs.getInt(CARD_KEY, 0) == 0;
+        card.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        CalendarZmanim d = zmanim(now);
+        String msg = d.message();
+        boolean has = msg == null;
+        cardTitle.setVisibility(has ? View.VISIBLE : View.GONE);
+        cardSub.setVisibility(has ? View.VISIBLE : View.GONE);
+        cardRight.setVisibility(has ? View.VISIBLE : View.GONE);
+        cardMsg.setVisibility(has ? View.GONE : View.VISIBLE);
+        if (!has) {
+            cardIcon.setText(String.valueOf(Icon.LOCATION_ON));
+            cardIcon.setTextColor(Look.DIM);
+            cardMsg.setText(msg);
+            card.setContentDescription("Zmanim: " + msg);
+            return;
+        }
+        int i = shownIndex(d, now);
+        CalendarZmanim.Zman z = d.list.get(i);
+        cardIcon.setText(String.valueOf(NextCard.glyph(z.key)));
+        cardIcon.setTextColor(NextCard.color(z.key));
+        cardTitle.setText(z.label);
+        String where = d.place;
+        if (!d.date.equals(dayKey(now, 0))) where = "Tomorrow · " + where;
+        cardSub.setText(browse >= 0 ? (i + 1) + "/" + d.list.size() + " · " + where : where);
+        cardAt.setText(z.text);
+        cardIn.setText(z.at > now ? NextCard.until(now, z.at) : "earlier");
+        card.setContentDescription(z.label + ", " + z.text + ", " + cardIn.getText() + ", " + cardSub.getText());
+    }
+
+    /** Left/Right on the card: the day's other zmanim, in the Calendar's order. False when there are none. */
+    private boolean browseCard(int dir) {
+        CalendarZmanim d = zmanim(now());
+        if (d.status != CalendarZmanim.OK) return false;
+        int i = shownIndex(d, now()) + dir;
+        if (i < 0 || i >= d.list.size()) return true; // the first or last: stay
+        browse = i == d.next(now()) ? -1 : i;
+        paintCard(now());
+        return true;
+    }
+
+    /** OK or a click on the card: the Calendar's zmanim screen, on the day the card shows. */
+    void openCard() {
+        CalendarZmanim d = day;
+        long epochDay;
+        try {
+            epochDay = LocalDate.parse(d != null ? d.date : dayKey(now(), 0)).toEpochDay();
+        } catch (RuntimeException e) {
+            epochDay = LocalDate.now().toEpochDay();
+        }
+        Launch.zmanim(app, epochDay);
     }
 
     private long nextAlarm() {
@@ -416,6 +538,8 @@ final class HomeScreen extends Screen implements Model.Listener {
             else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) stepMove(1);
             return true;
         }
+        if (f == card && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)
+                && browseCard(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1)) return true;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 if (i > 0) Screen.focus(dockItems.get(i - 1));
@@ -450,7 +574,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         View f = view.findFocus();
         int i = dockItems.indexOf(f);
         if (i >= 0) openDock(i);
-        else if (f == card) Launch.calendar(app);
+        else if (f == card) openCard();
     }
 
     /** Hold OK on a dock app: its options (move, rename, remove from home). */
@@ -533,5 +657,9 @@ final class HomeScreen extends Screen implements Model.Listener {
     @Override
     void closed() {
         app.model.unlisten(this);
+        if (observing) {
+            try { app.getContentResolver().unregisterContentObserver(calendarChanged); } catch (RuntimeException ignored) {}
+            observing = false;
+        }
     }
 }

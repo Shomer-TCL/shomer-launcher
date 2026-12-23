@@ -52,7 +52,6 @@ final class SettingsScreen extends Screen {
         Context c = app;
         all.add(new Item(0, "Home", Icon.SCHEDULE, "Clock style", new String[]{"Thin", "Bold"}, null));
         all.add(new Item(0, "Home", Icon.WB_TWILIGHT, "Home card", new String[]{"Next zman", "Off"}, null));
-        all.add(new Item(0, "Home", Icon.LOCATION_ON, "Zmanim city", cityNames(), null));
         all.add(new Item(0, "Home", Icon.PUSH_PIN, "Home apps", null, () -> app.open(new ListScreen.Dock())));
         all.add(new Item(0, "Apps", Icon.APPS, "App pages", VIEWS, null));
         all.add(new Item(0, "Apps", Icon.VISIBILITY_OFF, "Hidden apps", null, () -> app.open(new ListScreen.Hidden())));
@@ -79,12 +78,6 @@ final class SettingsScreen extends Screen {
         return col;
     }
 
-    private static String[] cityNames() {
-        String[] s = new String[Zmanim.CITIES.length];
-        for (int i = 0; i < s.length; i++) s[i] = Zmanim.CITIES[i].name;
-        return s;
-    }
-
     // ---- values ---------------------------------------------------------------------------------------------
 
     int value(Item it) {
@@ -92,10 +85,6 @@ final class SettingsScreen extends Screen {
         switch (it.label) {
             case "Clock style": return p.getBool(CLOCK_BOLD, false) ? 1 : 0;
             case "Home card": return p.getInt(HomeScreen.CARD_KEY, 0) == 0 ? 0 : 1;
-            case "Zmanim city": {
-                int i = p.getInt("city", -1);
-                return i >= 0 && i < Zmanim.CITIES.length ? i : Zmanim.guessCity(java.util.TimeZone.getDefault().getID());
-            }
             case "App pages": return Math.max(0, Math.min(2, p.getInt(AppsScreen.VIEW_KEY, AppsScreen.GRID)));
             case "Theme": return p.getInt(THEME, 0) == 1 ? 1 : 0;
             case "Text size": return Math.max(0, Math.min(2, p.getInt("textSize", 0)));
@@ -120,7 +109,6 @@ final class SettingsScreen extends Screen {
         switch (it.label) {
             case "Clock style": p.putBool(CLOCK_BOLD, v == 1); app.model.notifyChanged(); break;
             case "Home card": p.putInt(HomeScreen.CARD_KEY, v); app.model.notifyChanged(); break;
-            case "Zmanim city": p.putInt("city", v); app.model.notifyChanged(); break;
             case "App pages": p.putInt(AppsScreen.VIEW_KEY, v); break;
             case "Theme": p.putInt(THEME, v); app.restyle(); return;
             case "Text size": p.putInt("textSize", v); app.restyle(); return;

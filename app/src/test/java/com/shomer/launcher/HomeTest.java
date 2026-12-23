@@ -97,7 +97,7 @@ public class HomeTest {
         assertEquals("24 Kislev 5787", h.hdEn.getText().toString());
         assertEquals("כ״ד כסלו תשפ״ז", h.hdHe.getText().toString());
         assertEquals("Candle lighting", h.cardTitle.getText().toString());
-        assertEquals("Erev Chanukah", h.cardSub.getText().toString());
+        assertEquals("Brooklyn (Boro Park)", h.cardSub.getText().toString()); // the Calendar's place
         assertTrue(h.cardAt.getText().toString(), h.cardAt.getText().toString().matches("4:1\\d PM"));
     }
 

@@ -102,6 +102,12 @@ final class Launch {
         return openedOrUnavailable(a, openPackage(a, AppRules.CALENDAR), "Shomer Calendar");
     }
 
+    /** The Calendar's zmanim screen on [epochDay] (the home card's OK); an older Calendar opens its main screen. */
+    static boolean zmanim(Activity a, long epochDay) {
+        Intent i = new Intent(CalendarZmanim.ACTION_ZMANIM).putExtra(CalendarZmanim.EXTRA_DATE, epochDay);
+        return startCompanion(a, i, AppRules.CALENDAR) || calendar(a);
+    }
+
     private static boolean openPackage(Activity a, String pkg) {
         try {
             Intent launch = a.getPackageManager().getLaunchIntentForPackage(pkg);

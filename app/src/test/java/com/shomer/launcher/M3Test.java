@@ -432,23 +432,6 @@ public class M3Test {
     }
 
     @Test
-    public void homeCardBeforeDawnShowsSunriseInSelectedCity() {
-        Zmanim.City ny = Zmanim.CITIES[0];
-        java.util.TimeZone deviceZone = java.util.TimeZone.getDefault();
-        try {
-            // 4 a.m. Monday in New York is still Sunday in Honolulu.
-            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Pacific/Honolulu"));
-            long now = java.time.Instant.parse("2026-12-14T09:00:00Z").toEpochMilli();
-            NextCard card = NextCard.compute(now, ny);
-            assertEquals("Sunrise", card.title);
-            assertEquals(Zmanim.sun(ny, 2026, 12, 14, true), card.at);
-            assertTrue(card.at > now);
-        } finally {
-            java.util.TimeZone.setDefault(deviceZone);
-        }
-    }
-
-    @Test
     public void renameBackRemovesAnEntireSupplementaryCharacter() {
         String[] saved = new String[1];
         TextEntry t = new TextEntry("Rename", "Maps \uD83D\uDCCD", "Save", value -> saved[0] = value);
@@ -1033,7 +1016,7 @@ public class M3Test {
         assertSame(s.items.get(0), focus());
         assertArrayEquals(new String[]{"Close", "Change", ""}, a.softKeyLabels());
         int p0 = s.items.size();
-        assertEquals(7, p0);
+        assertEquals(6, p0); // 0.1.3: no Zmanim city (the card follows the Calendar)
         for (int i = 1; i < p0; i++) {
             key(DOWN);
             assertSame(s.items.get(i), focus());
@@ -1140,10 +1123,6 @@ public class M3Test {
         assertEquals(1, a.prefs.getInt(HomeScreen.CARD_KEY, 0));
         key(RIGHT);
         assertEquals(0, a.prefs.getInt(HomeScreen.CARD_KEY, 0));
-        key(DOWN); // city
-        int c0 = s.value(s.focused());
-        key(RIGHT);
-        assertEquals((c0 + 1) % Zmanim.CITIES.length, a.prefs.getInt("city", -1));
         key(DOWN);
         key(DOWN); // App pages
         key(RIGHT);
@@ -1266,7 +1245,7 @@ public class M3Test {
     @Test
     public void settings_homeApps_moveRemoveAndAddBack() {
         openSettings();
-        for (int i = 0; i < 3; i++) key(DOWN);
+        for (int i = 0; i < 2; i++) key(DOWN); // Home apps
         key(OK);
         assertTrue(a.top() instanceof ListScreen.Dock);
         ListScreen.Dock d = (ListScreen.Dock) a.top();
@@ -1326,7 +1305,7 @@ public class M3Test {
         assertTrue(a.model.arrange.hide(calc.key));
         a.model.save();
         openSettings();
-        for (int i = 0; i < 5; i++) key(DOWN);
+        for (int i = 0; i < 4; i++) key(DOWN); // Hidden apps
         assertEquals("1 hidden", ((android.widget.TextView) ((android.view.ViewGroup) focus()).getChildAt(3)).getText().toString());
         key(OK);
         ListScreen.Hidden h = (ListScreen.Hidden) a.top();
@@ -1385,13 +1364,13 @@ public class M3Test {
         openSettings();
         Fixture.shot(a, "settings-1x");
         assertEquals("after settings-1x", 0, a.focusRescues);
-        for (int i = 0; i < 7; i++) key(DOWN);
+        for (int i = 0; i < 6; i++) key(DOWN);
         Fixture.shot(a, "settings-p2-1x");
         assertEquals("after settings-p2-1x", 0, a.focusRescues);
         a.home();
         Fixture.idle();
         openSettings();
-        for (int i = 0; i < 3; i++) key(DOWN);
+        for (int i = 0; i < 2; i++) key(DOWN);
         key(OK);
         Fixture.shot(a, "home-apps-1x");
         assertEquals("after home-apps-1x", 0, a.focusRescues);

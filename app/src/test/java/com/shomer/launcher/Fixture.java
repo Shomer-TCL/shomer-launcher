@@ -78,9 +78,10 @@ final class Fixture {
         HomeScreen.fixedNow = c.getTimeInMillis();
     }
 
-    /** The mockup's scene: its moment, a 6:15 alarm tomorrow, a missed call and two texts. */
+    /** The mockup's scene: its moment, a 6:15 alarm tomorrow, a missed call and two texts; the Calendar's zmanim. */
     static void mockupScene() {
         mockupTime();
+        FakeCalendarZmanim.install();
         Context ctx = org.robolectric.RuntimeEnvironment.getApplication();
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         long alarm = HomeScreen.fixedNow + (18 * 60 + 51) * 60_000L; // Sat 6:15 AM
