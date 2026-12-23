@@ -337,7 +337,19 @@ public class HomeActivity extends Activity {
         return isOk(code) || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_SOFT_LEFT
                 || code == KeyEvent.KEYCODE_SOFT_RIGHT || code == KeyEvent.KEYCODE_MENU
                 || code == KeyEvent.KEYCODE_STAR || code == KeyEvent.KEYCODE_POUND
-                || code == KeyEvent.KEYCODE_CALL || code == KeyEvent.KEYCODE_ENDCALL || digitOf(code) >= 0;
+                || code == KeyEvent.KEYCODE_CALL || code == KeyEvent.KEYCODE_ENDCALL || digitOf(code) >= 0
+                || isMessagesKey(code);
+    }
+
+    /**
+     * The Flip's Messages key: TCL's own key code MESSENGER (289, scan code 30 in matrix-keypad.kl), or ENVELOPE if
+     * the ROM's keylayout maps it so. The stock framework mostly keeps both from apps (it opens the messages app
+     * itself), so this only catches what it passes on.
+     */
+    static final int KEYCODE_MESSENGER = 289;
+
+    static boolean isMessagesKey(int code) {
+        return code == KEYCODE_MESSENGER || code == KeyEvent.KEYCODE_ENVELOPE;
     }
 
     void invalidateOk(Screen screen) {
@@ -428,6 +440,8 @@ public class HomeActivity extends Activity {
                 if (!s.call()) Launch.callButton(this);
                 return;
             case KeyEvent.KEYCODE_ENDCALL: home(); return;
+            case KEYCODE_MESSENGER:
+            case KeyEvent.KEYCODE_ENVELOPE: Launch.messages(this); return;
             default:
         }
     }

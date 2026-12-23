@@ -15,10 +15,7 @@ import android.app.Application;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
-import android.content.Context;
 import android.content.Intent;
-import android.hardware.camera2.CameraCharacteristics;
-import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.os.Process;
 import android.provider.Settings;
@@ -36,8 +33,6 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.android.controller.ActivityController;
-import org.robolectric.shadow.api.Shadow;
-import org.robolectric.shadows.ShadowCameraCharacteristics;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
 
@@ -233,6 +228,20 @@ public class M3Test {
         assertEquals(Intent.ACTION_DIAL, zero.getAction());
         assertEquals("0", zero.getData().getSchemeSpecificPart());
         assertEquals(0, a.focusRescues);
+    }
+
+    @Test
+    public void messagesKeyOpensShomerMessages() {
+        for (int code : new int[]{HomeActivity.KEYCODE_MESSENGER, KeyEvent.KEYCODE_ENVELOPE}) {
+            key(code);
+            Intent in = started();
+            assertNotNull("key " + code, in);
+            assertEquals(Intent.ACTION_MAIN, in.getAction());
+            assertTrue(in.hasCategory(Intent.CATEGORY_LAUNCHER));
+            assertEquals(AppRules.MESSAGES, in.getPackage());
+            assertNull("only the one intent", started());
+            assertTrue(a.top() instanceof HomeScreen);
+        }
     }
 
     @Test
@@ -669,12 +678,13 @@ public class M3Test {
         assertEquals(3, s.alerts.size());
         assertNotNull(s.last);
         assertArrayEquals(new String[]{"Settings", "Open", "Home"}, a.softKeyLabels());
-        for (int i = 1; i <= 5; i++) {
+        assertEquals(4, s.tiles.size());
+        for (int i = 1; i <= 4; i++) {
             key(RIGHT);
-            assertSame(s.tiles.get(i % 5), focus());
+            assertSame(s.tiles.get(i % 4), focus());
         }
         key(LEFT);
-        assertSame(s.tiles.get(4), focus());
+        assertSame(s.tiles.get(3), focus());
         key(RIGHT);
         List<View> col = new ArrayList<>();
         col.add(s.tiles.get(0));
@@ -963,21 +973,11 @@ public class M3Test {
     }
 
     @Test
-    public void lightReflectsSyntheticTorchCallbacksBeforeItsFirstClick() throws Exception {
-        CameraManager cameras = (CameraManager) a.getSystemService(Context.CAMERA_SERVICE);
-        CameraCharacteristics characteristics = ShadowCameraCharacteristics.newCameraCharacteristics();
-        ShadowCameraCharacteristics metadata = Shadow.extract(characteristics);
-        metadata.set(CameraCharacteristics.FLASH_INFO_AVAILABLE, true);
-        shadowOf(cameras).addCamera("synthetic-light", characteristics);
-
+    public void alerts_haveNoFlashlightTile() {
         AlertsScreen alerts = openAlerts();
-        cameras.setTorchMode("synthetic-light", true);
-        Fixture.idle();
-        assertTrue(alerts.isOn(AlertsScreen.LIGHT));
-
-        cameras.setTorchMode("synthetic-light", false);
-        Fixture.idle();
-        assertFalse(alerts.isOn(AlertsScreen.LIGHT));
+        List<String> names = new ArrayList<>();
+        for (View tile : alerts.tiles) names.add(String.valueOf(tile.getContentDescription()).split(",")[0]);
+        assertEquals(List.of("Wi-Fi", "Bluetooth", "Vibrate", "DND"), names);
     }
 
     @Test
