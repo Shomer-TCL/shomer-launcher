@@ -781,11 +781,11 @@ final class AlertsScreen extends Screen {
             "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
 
     @Override
-    void softLeft() { /* No action or label; hold opens Recent Apps. */ }
+    void softLeft() { /* No notification-center action or label. */ }
 
     @Override
     boolean softLeftHold() {
-        app.open(new RecentAppsScreen());
+        // No all-task interface is currently authorized/available. Consume without opening a fake history.
         return true;
     }
 

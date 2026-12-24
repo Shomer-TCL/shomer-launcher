@@ -664,14 +664,11 @@ public class M3Test {
         assertSame(s, a.top());
         assertNull(started());
         Fixture.hold(a, KeyEvent.KEYCODE_SOFT_LEFT);
-        assertTrue(a.top() instanceof RecentAppsScreen);
-        assertArrayEquals(new String[]{"", "", ""}, a.softKeyLabels());
-        key(KeyEvent.KEYCODE_SOFT_LEFT);
-        key(KeyEvent.KEYCODE_SOFT_RIGHT);
-        key(OK);
-        assertTrue(a.top() instanceof RecentAppsScreen);
-        key(KeyEvent.KEYCODE_BACK);
         assertSame(s, a.top());
+        Fixture.hold(a, KeyEvent.KEYCODE_MENU);
+        assertSame(s, a.top());
+        assertEquals("", a.softKeyLabels()[0]);
+        assertNull(started());
     }
 
     @Test
