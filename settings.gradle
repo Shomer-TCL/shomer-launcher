@@ -3,3 +3,4 @@ dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "shomer-launcher"
 include(":app")
 include(":fakecalendar") // CI only: a stand-in Calendar for the emulator test
+include(":fakeparental") // CI only: ordinary Store state producer fixture
