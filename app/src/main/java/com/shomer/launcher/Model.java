@@ -135,6 +135,8 @@ final class Model {
         NotifListener.onChange = notificationChanges;
         NotifListener.onRemoval = notificationRemovals;
         NotifListener.rebind(c);
+        // The first scan ran without the Store's list, so as not to wait for the Store to start.
+        discovery.execute(() -> { if (Blocked.refresh(c)) main.post(this::post); });
     }
 
     void stop() {
@@ -158,6 +160,7 @@ final class Model {
         discovery.execute(() -> {
             Map<String, App> found = null;
             try {
+                Blocked.refresh(c);
                 found = scanPackages();
             } catch (RuntimeException e) {
                 android.util.Log.w("ShomerLauncher", "Could not refresh installed apps", e);
@@ -203,6 +206,7 @@ final class Model {
         for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
             String pkg = r.activityInfo.packageName;
             if (!AppRules.allowed(pkg, browsers.contains(pkg))) continue;
+            if (Blocked.has(pkg)) continue;
             if (!r.activityInfo.enabled || !r.activityInfo.applicationInfo.enabled) continue;
             ComponentName cn = new ComponentName(pkg, r.activityInfo.name);
             CharSequence lbl = r.loadLabel(pm);

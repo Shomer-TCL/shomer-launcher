@@ -151,6 +151,7 @@ public class NotifListener extends NotificationListenerService {
             for (StatusBarNotification s : a) {
                 if (s.getNotification() == null) continue;
                 if ((s.getNotification().flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+                if (Blocked.has(s.getPackageName())) continue;
                 out.add(s);
             }
             out.sort((x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));

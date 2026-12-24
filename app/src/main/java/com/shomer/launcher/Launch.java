@@ -12,6 +12,7 @@ final class Launch {
     private Launch() {}
 
     static boolean app(Activity a, App app) {
+        if (Blocked.has(app.pkg)) return openedOrUnavailable(a, false, app.label);
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(app.component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
