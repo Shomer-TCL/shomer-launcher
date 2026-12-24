@@ -810,7 +810,11 @@ public class M3Test {
         assertTrue(a.top() instanceof Sheet);
         Sheet dismissSheet = (Sheet) a.top();
         assertEquals("Dismiss", dismissSheet.rows.get(dismissSheet.rows.size() - 1).text);
-        dismissSheet.run(dismissSheet.rows.size() - 1);
+        // Use the real D-pad path; Fixture.key also drains the posted notification refresh.
+        key(UP); // first row wraps to the final Dismiss row
+        assertSame(dismissSheet.items.get(dismissSheet.items.size() - 1), focus());
+        key(OK);
+        assertEquals(2, NotifListener.fake.size());
         assertEquals(2, s.list.size());
         for (StatusBarNotification x : s.list) assertFalse(x.getKey().equals(gone));
         assertSame(s.alerts.get(1), focus());
