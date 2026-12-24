@@ -286,6 +286,145 @@ def wifi_box():
     print("Wi-Fi box: OK switches Wi-Fi off and on, a held OK opens the Wi-Fi page passed")
 
 
+
+# ---- DND and vibrate: real Android 11 service state, not just the tile's own state -------------------
+def zen_mode():
+    # The framework maintains this readback; do not write the setting to simulate DND.
+    mode = adb("shell", "settings", "get", "global", "zen_mode")
+    assert mode in {"0", "1", "2", "3"}, "unexpected Android zen mode: " + mode
+    return int(mode)
+
+
+def audio_state():
+    dump = adb("shell", "dumpsys", "audio")
+    mode = re.search(r"mode \(external\)\s*=\s*(SILENT|VIBRATE|NORMAL)\b", dump)
+    assert mode, "Android audio service did not report the external ringer mode"
+    return mode.group(1), "mHasVibrator=true" in dump and "mIsSingleVolume=true" not in dump and "mUseFixedVolume=true" not in dump
+
+
+def sound_tiles(nodes, zen, ringer):
+    return (has_text(nodes, "DND, " + ("On" if zen else "Off"))
+            and has_text(nodes, "Vibrate, " + ("On" if ringer == "VIBRATE" else "Off")))
+
+
+def read_sound(description, expected_zen, focused_tile):
+    eventually(description + " framework filter", zen_mode, lambda mode: mode == expected_zen)
+
+    def sample():
+        return zen_mode(), audio_state()[0], tree()
+
+    zen, ringer, nodes = eventually(
+        description + " visible tiles and focus", sample,
+        lambda state: state[0] == expected_zen and sound_tiles(state[2], state[0], state[1])
+        and (focused_label(state[2]) or "").startswith(focused_tile + ", "))
+    print(f"{description}: zen_mode={zen}, external ringer={ringer}, focus={focused_label(nodes)}")
+    return ringer
+
+
+def assert_alerts_left_blank(tile):
+    nodes = tree()
+    assert (focused_label(nodes) or "").startswith(tile + ", "), "not on the expected Alerts tile"
+    assert has_text(nodes, "Home"), "Alerts softkey bar missing"
+    assert not any(has_text(nodes, label) for label in ("Settings", "Dismiss", "Recent Apps")), "unexpected left action or Recents surface"
+    for code in ("KEYCODE_SOFT_LEFT", "KEYCODE_MENU"):
+        for args in ((code,), ("--longpress", code)):
+            adb("shell", "input", "keyevent", *args)
+            active(ENTRY)
+            nodes = tree()
+            assert (focused_label(nodes) or "").startswith(tile + ", "), "left key changed notification-center focus or screen"
+            assert has_text(nodes, "Home")
+            assert not any(has_text(nodes, label) for label in ("Settings", "Dismiss", "Recent Apps")), "left key exposed an unavailable action"
+
+
+def dnd_box():
+    # Normal sideload, before the separate Wi-Fi fixture installs Home as a system app.
+    # Android 11's official test-shell commands grant/revoke Notification Policy Access
+    # for this disposable package; no device production settings or package manifest changes.
+    start_home()
+    wait_text("Alerts")
+    adb("shell", "cmd", "notification", "set_dnd", "off")
+    adb("shell", "cmd", "notification", "disallow_dnd", PACKAGE)
+    eventually("denied fixture DND off", zen_mode, lambda mode: mode == 0)
+    key("KEYCODE_SOFT_LEFT")
+    eventually("Alerts initial Wi-Fi focus", tree, lambda n: (focused_label(n) or "").startswith("Wi-Fi, "))
+    assert_alerts_left_blank("Wi-Fi")
+    # Back still returns Home; its regular left key still opens Alerts.
+    key("KEYCODE_BACK")
+    eventually("Home after Back", tree, lambda n: has_text(n, "Alerts") and not has_text(n, "DND, Off"))
+    key("KEYCODE_SOFT_LEFT")
+    eventually("Alerts after Home left", tree, lambda n: (focused_label(n) or "").startswith("Wi-Fi, "))
+    for _ in range(3):
+        key("KEYCODE_DPAD_RIGHT")
+    read_sound("Denied DND before OK", 0, "DND")
+    # Shomer Settings is absent at this point; denied access may show its unavailable
+    # message but cannot silently toggle DND or launch Android Settings.
+    key("KEYCODE_DPAD_CENTER")
+    active(ENTRY)
+    read_sound("Denied DND remains off", 0, "DND")
+    assert_alerts_left_blank("DND")
+    shot("dnd-denied-left-blank")
+
+    adb("shell", "cmd", "notification", "allow_dnd", PACKAGE)
+    try:
+        def cycle(label):
+            before = read_sound(label + " before", 0, "DND")
+            key("KEYCODE_DPAD_CENTER")
+            on = read_sound(label + " DND on", 1, "DND")
+            shot("dnd-" + label + "-on")
+            key("KEYCODE_DPAD_CENTER")
+            after = read_sound(label + " DND off", 0, "DND")
+            shot("dnd-" + label + "-off")
+            print(f"{label} observed external ringer before/on/off: {before}/{on}/{after}")
+
+        # First run from the actual platform-selected mode. When supported, use
+        # only the app's Vibrate tile to select each starting mode, not shell writes.
+        cycle("initial")
+        _, supports_vibrator = audio_state()
+        if supports_vibrator:
+            for desired in ("NORMAL", "VIBRATE"):
+                key("KEYCODE_DPAD_LEFT")
+                read_sound(desired + " preparation", 0, "Vibrate")
+                for _ in range(2):
+                    current = audio_state()[0]
+                    if current == desired:
+                        break
+                    key("KEYCODE_DPAD_CENTER")
+                    requested = "NORMAL" if current == "VIBRATE" else "VIBRATE"
+                    eventually("Vibrate toggle changes external ringer", lambda: audio_state()[0],
+                               lambda mode: mode == requested)
+                    read_sound(requested + " after Vibrate tile", 0, "Vibrate")
+                assert audio_state()[0] == desired, "could not select the intended ringer mode using the real tile"
+                key("KEYCODE_DPAD_RIGHT")
+                cycle(desired.lower())
+        else:
+            print("Additional ring/vibrate transitions unavailable on this emulator audio configuration")
+
+        # Other legitimate interruption filters must be read as On and turn Off
+        # through the DND tile. Android itself may impose/restore silent ringer mode.
+        for command, mode in (("alarms", 3), ("none", 2)):
+            adb("shell", "cmd", "notification", "set_dnd", command)
+            actual = read_sound(command + " externally selected", mode, "DND")
+            if actual == "SILENT":
+                key("KEYCODE_DPAD_LEFT")
+                read_sound(command + " silent vibrate focus", mode, "Vibrate")
+                key("KEYCODE_DPAD_CENTER")
+                read_sound(command + " silent vibrate stays guarded", mode, "Vibrate")
+                assert audio_state()[0] == "SILENT", "Vibrate altered DND-imposed silent ringer"
+                key("KEYCODE_DPAD_RIGHT")
+            else:
+                print(f"{command} did not impose external SILENT on this Android image")
+            read_sound(command + " DND focus", mode, "DND")
+            shot("dnd-" + command)
+            key("KEYCODE_DPAD_CENTER")
+            read_sound(command + " disabled from tile", 0, "DND")
+    finally:
+        adb("shell", "cmd", "notification", "set_dnd", "off")
+        adb("shell", "cmd", "notification", "disallow_dnd", PACKAGE)
+    key("KEYCODE_BACK")
+    eventually("Home restored after DND tests", tree, lambda n: has_text(n, "Alerts") and not has_text(n, "DND, Off"))
+    print("Android 11 DND actual filter/readback and Alerts left/Back routing passed")
+
+
 def main():
     add_drawer_fixture()
     install("app/build/outputs/apk/debug", PACKAGE)
@@ -309,6 +448,7 @@ def main():
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
     card_in_the_zmanim_language()
+    dnd_box()
     wifi_box()
 
 
