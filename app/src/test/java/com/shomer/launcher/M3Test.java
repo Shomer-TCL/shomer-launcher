@@ -655,12 +655,65 @@ public class M3Test {
     }
 
     @Test
+    public void alertsFormerSettingsKeyIsBlankAndNoOp() {
+        AlertsScreen s = openAlerts();
+        assertEquals("", a.softKeyLabels()[0]);
+        key(KeyEvent.KEYCODE_SOFT_LEFT);
+        assertSame(s, a.top());
+        key(KeyEvent.KEYCODE_MENU);
+        assertSame(s, a.top());
+        assertNull(started());
+        Fixture.hold(a, KeyEvent.KEYCODE_SOFT_LEFT);
+        assertTrue(a.top() instanceof RecentAppsScreen);
+        assertArrayEquals(new String[]{"", "", ""}, a.softKeyLabels());
+        key(KeyEvent.KEYCODE_SOFT_LEFT);
+        key(KeyEvent.KEYCODE_SOFT_RIGHT);
+        key(OK);
+        assertTrue(a.top() instanceof RecentAppsScreen);
+        key(KeyEvent.KEYCODE_BACK);
+        assertSame(s, a.top());
+    }
+
+    @Test
+    public void dndClassifiesOnlyKnownInterruptionFilters() {
+        assertFalse(AlertsScreen.dndKnown(android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN));
+        assertFalse(AlertsScreen.dndOn(android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN));
+        assertTrue(AlertsScreen.dndKnown(android.app.NotificationManager.INTERRUPTION_FILTER_ALL));
+        assertFalse(AlertsScreen.dndOn(android.app.NotificationManager.INTERRUPTION_FILTER_ALL));
+        assertTrue(AlertsScreen.dndOn(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY));
+        assertTrue(AlertsScreen.dndOn(android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS));
+        assertTrue(AlertsScreen.dndOn(android.app.NotificationManager.INTERRUPTION_FILTER_NONE));
+    }
+
+    @Test
+    public void dndToggleDoesNotWriteRingerModeAndTileReadsCurrentState() {
+        android.app.NotificationManager nm = (android.app.NotificationManager) a.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+        android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
+        shadowOf(nm).setNotificationPolicyAccessGranted(true);
+        nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL);
+        am.setRingerMode(android.media.AudioManager.RINGER_MODE_VIBRATE);
+        AlertsScreen s = openAlerts();
+        assertTrue(s.isOn(AlertsScreen.VIBRATE));
+        assertFalse(s.isOn(AlertsScreen.DND));
+        s.tile(AlertsScreen.DND);
+        assertEquals(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY, nm.getCurrentInterruptionFilter());
+        assertEquals(android.media.AudioManager.RINGER_MODE_VIBRATE, am.getRingerMode());
+        assertTrue(s.isOn(AlertsScreen.DND));
+        s.tile(AlertsScreen.DND);
+        assertEquals(android.app.NotificationManager.INTERRUPTION_FILTER_ALL, nm.getCurrentInterruptionFilter());
+        assertTrue(s.isOn(AlertsScreen.VIBRATE));
+        nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS);
+        s.refreshSoundTiles();
+        assertTrue(s.isOn(AlertsScreen.DND));
+    }
+
+    @Test
     public void alerts_everyStopReachable_upDownWrap_leftRightWrapTheTiles() {
         AlertsScreen s = openAlerts();
         assertSame(s.tiles.get(0), focus());
         assertEquals(3, s.alerts.size());
         assertNotNull(s.last);
-        assertArrayEquals(new String[]{"Settings", "Off", "Home"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"", "Off", "Home"}, a.softKeyLabels());
         assertEquals(4, s.tiles.size());
         for (int i = 1; i <= 4; i++) {
             key(RIGHT);
@@ -678,7 +731,7 @@ public class M3Test {
         key(DOWN);
         key(DOWN);
         assertSame(s.alerts.get(0), focus());
-        assertArrayEquals(new String[]{"Dismiss", "Open", "Home"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"", "Open", "Home"}, a.softKeyLabels());
         key(KeyEvent.KEYCODE_5); // digits do nothing here
         assertSame(s, a.top());
         key(KeyEvent.KEYCODE_BACK);
@@ -752,12 +805,18 @@ public class M3Test {
         key(DOWN); // second alert
         String gone = s.list.get(1).getKey();
         key(KeyEvent.KEYCODE_SOFT_LEFT);
+        assertEquals(3, s.list.size());
+        Fixture.hold(a, OK);
+        assertTrue(a.top() instanceof Sheet);
+        Sheet dismissSheet = (Sheet) a.top();
+        assertEquals("Dismiss", dismissSheet.rows.get(dismissSheet.rows.size() - 1).text);
+        dismissSheet.run(dismissSheet.rows.size() - 1);
         assertEquals(2, s.list.size());
         for (StatusBarNotification x : s.list) assertFalse(x.getKey().equals(gone));
         assertSame(s.alerts.get(1), focus());
         key(DOWN);
         assertSame(s.last, focus());
-        assertArrayEquals(new String[]{"Settings", "Clear", "Home"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"", "Clear", "Home"}, a.softKeyLabels());
         key(OK);
         assertEquals(0, s.list.size());
         assertNull(s.last);
@@ -795,6 +854,12 @@ public class M3Test {
         assertSame(replacement, NotifListener.fake.get(0));
 
         key(softLeft);
+        assertEquals(1, NotifListener.fake.size());
+        // A new explicit Dismiss action still works through hold-OK.
+        Fixture.hold(a, OK);
+        Sheet dismissSheet = (Sheet) a.top();
+        assertEquals("Dismiss", dismissSheet.rows.get(dismissSheet.rows.size() - 1).text);
+        dismissSheet.run(dismissSheet.rows.size() - 1);
         assertTrue(NotifListener.fake.isEmpty());
     }
 
@@ -873,7 +938,7 @@ public class M3Test {
         key(DOWN);
         key(DOWN);
         assertSame(s.last, focus());
-        assertArrayEquals(new String[]{"Settings", "Open", "Home"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"", "Open", "Home"}, a.softKeyLabels());
         key(OK);
         Intent in = started();
         assertNotNull(in);

@@ -54,6 +54,7 @@ final class AlertsScreen extends Screen {
     boolean access;
 
     private final boolean[] on = new boolean[NAMES.length];
+    private int dndFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
     private final SwitchTile bluetooth = new SwitchTile();
     private final Runnable bluetoothTimeout = () -> {
         if (bluetooth.finishWait(bluetoothAdapter()) && app.top() == this) {
@@ -181,15 +182,40 @@ final class AlertsScreen extends Screen {
         syncWifiTile();
         bluetooth.refresh(bluetoothAdapter());
         syncBluetoothTile();
-        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        on[VIBRATE] = am != null && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
-        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        on[DND] = nm != null && nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+        readSoundTiles();
         if (bar != null) showBrightness(brightness());
         paintTiles();
     }
 
     boolean isOn(int k) { return on[k]; }
+
+    static boolean dndKnown(int filter) {
+        return filter == NotificationManager.INTERRUPTION_FILTER_ALL
+                || filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                || filter == NotificationManager.INTERRUPTION_FILTER_NONE
+                || filter == NotificationManager.INTERRUPTION_FILTER_ALARMS;
+    }
+
+    static boolean dndOn(int filter) {
+        return dndKnown(filter) && filter != NotificationManager.INTERRUPTION_FILTER_ALL;
+    }
+
+    private void readSoundTiles() {
+        AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        int ringer = am == null ? -1 : am.getRingerMode();
+        on[VIBRATE] = ringer == AudioManager.RINGER_MODE_VIBRATE;
+        NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        dndFilter = nm == null ? NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+                : nm.getCurrentInterruptionFilter();
+        on[DND] = dndOn(dndFilter);
+        tiles.get(VIBRATE).setContentDescription("Vibrate, " + (ringer < 0 ? "Unavailable" : on[VIBRATE] ? "On" : "Off"));
+        tiles.get(DND).setContentDescription("DND, " + (!dndKnown(dndFilter) ? "Unavailable" : on[DND] ? "On" : "Off"));
+    }
+
+    void refreshSoundTiles() {
+        readSoundTiles();
+        paintTiles();
+    }
 
     void refreshBluetooth() {
         bluetooth.refresh(bluetoothAdapter());
@@ -326,12 +352,21 @@ final class AlertsScreen extends Screen {
             case VIBRATE:
                 AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
                 if (am == null) { Launch.toast(a, "Sound controls aren’t available"); break; }
+                readSoundTiles();
                 try {
-                    am.setRingerMode(on[VIBRATE] ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_VIBRATE);
-                    on[VIBRATE] = am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE;
+                    int current = am.getRingerMode();
+                    // Silent may be imposed by the active interruption filter. A ringer change
+                    // from silent can toggle DND on Android; don't silently change both settings.
+                    if (on[DND] && current == AudioManager.RINGER_MODE_SILENT) {
+                        Launch.toast(a, "Change Vibrate after turning off DND");
+                    } else {
+                        am.setRingerMode(current == AudioManager.RINGER_MODE_VIBRATE
+                                ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_VIBRATE);
+                    }
                 } catch (SecurityException e) {
-                    Launch.toast(a, "Turn off Do not disturb first");
+                    Launch.toast(a, "Vibrate can’t be switched here");
                 }
+                readSoundTiles();
                 break;
             case DND:
                 NotificationManager nm = (NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -340,10 +375,16 @@ final class AlertsScreen extends Screen {
                     return;
                 }
                 try {
-                    boolean wasOn = nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
-                    nm.setInterruptionFilter(wasOn ? NotificationManager.INTERRUPTION_FILTER_ALL
-                            : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
-                    on[DND] = nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+                    int current = nm.getCurrentInterruptionFilter();
+                    if (!dndKnown(current)) {
+                        Launch.toast(a, "DND isn’t available");
+                    } else {
+                        // Do not rewrite ringer mode to simulate DND; Android owns the sound
+                        // suppression and restoration for the selected interruption filter.
+                        nm.setInterruptionFilter(dndOn(current) ? NotificationManager.INTERRUPTION_FILTER_ALL
+                                : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                    }
+                    readSoundTiles();
                 } catch (SecurityException denied) {
                     Launch.settingsPage(a, "android.settings.ZEN_MODE_SETTINGS");
                     return;
@@ -650,11 +691,6 @@ final class AlertsScreen extends Screen {
         app.open(sh);
     }
 
-    private AlertTarget focusedDismissTarget() {
-        int i = view == null ? -1 : alerts.indexOf(view.findFocus());
-        return i >= 0 && list.get(i).isClearable() ? targetOf(list.get(i)) : null;
-    }
-
     private void dismiss(AlertTarget target) {
         StatusBarNotification current = currentAlert(target);
         if (current != null && current.isClearable()) NotifListener.dismiss(target.key);
@@ -678,12 +714,12 @@ final class AlertsScreen extends Screen {
     @Override
     String[] keys() {
         View f = view == null ? null : view.findFocus();
-        int ai = alerts.indexOf(f);
         int ti = tiles.indexOf(f);
-        String left = ai >= 0 && list.get(ai).isClearable() ? "Dismiss" : "Settings";
+        String left = "";
         String centre;
         if (ti == WIFI) centre = wifi.actionLabel();
         else if (ti == BT) centre = bluetooth.actionLabel();
+        else if (ti == DND && !dndKnown(dndFilter)) centre = "";
         else if (ti >= 0) centre = on[ti] ? "Off" : "On";
         else if (f == bright) centre = "";
         else if (f != null && f == last) centre = access ? "Clear" : "Open";
@@ -745,18 +781,12 @@ final class AlertsScreen extends Screen {
             "android.settings.SOUND_SETTINGS", "android.settings.ZEN_MODE_SETTINGS"};
 
     @Override
-    Object releaseTarget(int keyCode) {
-        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU) {
-            return focusedDismissTarget();
-        }
-        return super.releaseTarget(keyCode);
-    }
+    void softLeft() { /* No action or label; hold opens Recent Apps. */ }
 
     @Override
-    void softLeft() {
-        AlertTarget target = focusedDismissTarget();
-        if (target != null) dismiss(target);
-        else Launch.settings(app);
+    boolean softLeftHold() {
+        app.open(new RecentAppsScreen());
+        return true;
     }
 
     @Override

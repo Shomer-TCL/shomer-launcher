@@ -1,6 +1,8 @@
 package com.shomer.launcher;
 
 import android.app.Activity;
+import android.app.NotificationManager;
+import android.media.AudioManager;
 import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -49,6 +51,12 @@ public class HomeActivity extends Activity {
     private final KeyReleases releases = new KeyReleases();
     private boolean bluetoothReceiverRegistered;
     private boolean resumeScreen;
+    private boolean soundReceiverRegistered;
+    private final BroadcastReceiver soundChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            refreshSoundTiles();
+        }
+    };
     private final BroadcastReceiver bluetoothChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) refreshBluetoothTiles();
@@ -151,6 +159,16 @@ public class HomeActivity extends Activity {
         }
         registerReceiver(wifiChanges, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));   // protected broadcast
         wifiReceiverRegistered = true;
+        IntentFilter sound = new IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        sound.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
+        sound.addAction(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(soundChanges, sound, Context.RECEIVER_EXPORTED);
+            else registerReceiver(soundChanges, sound);
+            soundReceiverRegistered = true;
+        } catch (SecurityException ignored) {
+            // Sound tiles can still read actual state on resume and after their own changes.
+        }
     }
 
     @Override
@@ -177,6 +195,10 @@ public class HomeActivity extends Activity {
             unregisterReceiver(bluetoothChanges);
             bluetoothReceiverRegistered = false;
         }
+        if (soundReceiverRegistered) {
+            unregisterReceiver(soundChanges);
+            soundReceiverRegistered = false;
+        }
         super.onStop();
     }
 
@@ -191,6 +213,13 @@ public class HomeActivity extends Activity {
         }
         refreshBluetoothTiles();
         refreshWifiTiles();
+        refreshSoundTiles();
+    }
+
+    private void refreshSoundTiles() {
+        for (Screen screen : stack) {
+            if (screen instanceof AlertsScreen) ((AlertsScreen) screen).refreshSoundTiles();
+        }
     }
 
     private void refreshWifiTiles() {

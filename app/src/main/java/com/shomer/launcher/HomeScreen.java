@@ -602,6 +602,12 @@ final class HomeScreen extends Screen implements Model.Listener {
     }
 
     @Override
+    boolean softLeftHold() {
+        if (moving < 0) app.open(new RecentAppsScreen());
+        return true;
+    }
+
+    @Override
     void softRight() {
         if (moving < 0) apps();
     }
