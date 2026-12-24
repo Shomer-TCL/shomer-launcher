@@ -64,6 +64,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (openedAsAnApp()) return;
         TclMenuBar.beforeContent(this);   // no TCL "dead" soft-key strip over our bar (see TclMenuBar)
         Look.init(this);
         prefs = new Prefs(this);
@@ -122,8 +123,26 @@ public class HomeActivity extends Activity {
         skBar.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
+    /**
+     * Opened like an ordinary app ("Open" on its page in Settings), Android would keep a second Home beside the real
+     * one. This passes it on to the real one instead.
+     */
+    private boolean openedAsAnApp() {
+        Intent i = getIntent();
+        if (i == null || !Intent.ACTION_MAIN.equals(i.getAction()) || !i.hasCategory(Intent.CATEGORY_LAUNCHER)
+            || i.hasCategory(Intent.CATEGORY_HOME)) return false;
+        startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(getPackageName())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        finish();
+        return true;
+    }
+
     @Override
     protected void onDestroy() {
+        if (model == null) {   // see openedAsAnApp
+            super.onDestroy();
+            return;
+        }
         model.stop();
         for (int i = stack.size() - 1; i >= 0; i--) stack.get(i).closed();
         super.onDestroy();
