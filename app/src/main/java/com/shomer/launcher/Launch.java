@@ -11,7 +11,18 @@ import android.widget.Toast;
 final class Launch {
     private Launch() {}
 
+    /** Guard the exact package at the last Launcher-owned dispatch point. */
+    static boolean permitted(android.content.Context c, String pkg) {
+        if (!(c instanceof HomeActivity)) return true;
+        HomeActivity home = (HomeActivity) c;
+        if (!home.model.blocked(pkg)) return true;
+        toast(home, "This app is blocked by parental controls");
+        home.model.refreshParental();
+        return false;
+    }
+
     static boolean app(Activity a, App app) {
+        if (!permitted(a, app.pkg)) return false;
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(app.component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
@@ -74,12 +85,14 @@ final class Launch {
     }
 
     static boolean saveContact(Activity a, String number) {
+        if (!permitted(a, AppRules.CONTACTS)) return false;
         Intent i = new Intent(Intent.ACTION_INSERT).setType("vnd.android.cursor.dir/contact")
                 .putExtra("phone", number);
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.CONTACTS), "Shomer Contacts");
     }
 
     static boolean contact(Activity a, long id) {
+        if (!permitted(a, AppRules.CONTACTS)) return false;
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.contacts/contacts/" + id));
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.CONTACTS), "Shomer Contacts");
     }
@@ -95,11 +108,13 @@ final class Launch {
     }
 
     static boolean calendar(Activity a) {
+        if (!permitted(a, AppRules.CALENDAR)) return false;
         return openedOrUnavailable(a, openPackage(a, AppRules.CALENDAR), "Shomer Calendar");
     }
 
     /** The Calendar's zmanim screen on [epochDay] (the home card's OK); an older Calendar opens its main screen. */
     static boolean zmanim(Activity a, long epochDay) {
+        if (!permitted(a, AppRules.CALENDAR)) return false;
         Intent i = new Intent(CalendarZmanim.ACTION_ZMANIM).putExtra(CalendarZmanim.EXTRA_DATE, epochDay);
         return startCompanion(a, i, AppRules.CALENDAR) || calendar(a);
     }
@@ -115,6 +130,7 @@ final class Launch {
 
     private static boolean startCompanion(Activity a, Intent i, String pkg) {
         if (i.getComponent() != null && !pkg.equals(i.getComponent().getPackageName())) return false;
+        if (!permitted(a, pkg)) return false;
         return start(a, i.setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 

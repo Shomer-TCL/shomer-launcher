@@ -402,9 +402,13 @@ final class HomeScreen extends Screen implements Model.Listener {
     }
 
     void paintCard(long now) {
-        boolean show = app.prefs.getInt(CARD_KEY, 0) == 0;
+        boolean show = app.prefs.getInt(CARD_KEY, 0) == 0 && !app.model.blocked(AppRules.CALENDAR);
+        boolean hadFocus = card.hasFocus();
         card.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (!show) return;
+        if (!show) {
+            if (hadFocus && app.top() == this) { app.invalidateOk(this); Screen.focus(first()); }
+            return;
+        }
         CalendarZmanim d = zmanim(now);
         String msg = d.message();
         boolean has = msg == null;
@@ -440,6 +444,7 @@ final class HomeScreen extends Screen implements Model.Listener {
 
     /** Left/Right on the card: the day's other zmanim, in the Calendar's order. False when there are none. */
     private boolean browseCard(int dir) {
+        if (app.model.blocked(AppRules.CALENDAR)) return false;
         CalendarZmanim d = zmanim(now());
         if (d.status != CalendarZmanim.OK) return false;
         int i = shownIndex(d, now()) + dir;

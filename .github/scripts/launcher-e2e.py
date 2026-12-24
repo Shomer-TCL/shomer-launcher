@@ -286,6 +286,62 @@ def wifi_box():
     print("Wi-Fi box: OK switches Wi-Fi off and on, a held OK opens the Wi-Fi page passed")
 
 
+def parental_fixture_state(mode):
+    adb("shell", "am", "broadcast", "-n", "com.shomer.store/.FixtureStateReceiver",
+        "-a", "com.shomer.ci.PARENTAL_FIXTURE", "--es", "mode", mode)
+
+
+def parental_consumer():
+    # A CI-only dummy Store built with the same ephemeral debug signer as Launcher.
+    adb("uninstall", PACKAGE)
+    fixtures = list(Path("fakeparental/build/outputs/apk/debug").glob("*.apk"))
+    assert len(fixtures) == 1, "Expected one dummy Store APK"
+    assert "Success" in adb("install", "-t", str(fixtures[0]))
+    install("app/build/outputs/apk/debug", PACKAGE)
+    granted = adb("shell", "dumpsys", "package", PACKAGE)
+    assert re.search(r"com\.shomer\.store\.permission\.READ_PARENTAL_STATE: granted=true", granted), "signature permission absent"
+    start_home()
+    wait_text("Alerts")
+    key("KEYCODE_SOFT_RIGHT")
+    eventually("ordinary Apps before restrictions", tree, drawer)
+    parental_fixture_state("blocked")
+
+    def blocked(nodes):
+        return (has_text(nodes, "Apps") and has_text(nodes, "CI Store")
+                and not any(has_text(nodes, label) for label in LABELS))
+
+    nodes = eventually("ordinary apps blocked, essential Store visible", tree, blocked)
+    assert focused_label(nodes), "focus missing after policy observer refresh"
+    key("KEYCODE_DPAD_RIGHT")
+    assert blocked(tree()), "D-pad changed restricted app visibility"
+    shot("parental-blocked")
+    parental_fixture_state("error")
+
+    def unavailable(nodes):
+        return blocked(nodes) and contains(nodes, "Parental controls unavailable")
+
+    eventually("provider error retains exact restrictions and warns", tree, unavailable)
+    shot("parental-unavailable")
+    # Restart with provider still failing: the private cache preserves last restrictions.
+    adb("shell", "am", "force-stop", PACKAGE)
+    start_home()
+    wait_text("Alerts")
+    key("KEYCODE_SOFT_RIGHT")
+    eventually("cached restrictions survive Launcher restart", tree, unavailable)
+    parental_fixture_state("malformed")
+    eventually("malformed state retains restrictions", tree, unavailable)
+    parental_fixture_state("off")
+    eventually("explicit off restores both apps and clears warning", tree,
+               lambda n: drawer(n) and not contains(n, "Parental controls unavailable"))
+    shot("parental-disabled")
+    print("Ordinary parental consumer: signature grant, live update, essentials, error/cache, recovery and focus passed")
+    # Remove the test producer and its consumer cache before the preexisting Wi-Fi fixture.
+    adb("uninstall", PACKAGE)
+    adb("uninstall", "com.shomer.store")
+    install("app/build/outputs/apk/debug", PACKAGE)
+    start_home()
+
+
 def main():
     add_drawer_fixture()
     install("app/build/outputs/apk/debug", PACKAGE)
@@ -309,6 +365,7 @@ def main():
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
     card_in_the_zmanim_language()
+    parental_consumer()
     wifi_box()
 
 
