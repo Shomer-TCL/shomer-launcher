@@ -32,6 +32,25 @@ def test(mode):
     return log
 
 
+def fresh_process():
+    adb("shell", "am", "force-stop", CONSUMER)
+    assert not adb("shell", "pidof", CONSUMER, check=False), "consumer process survived force-stop"
+
+
+def set_fixture(mode):
+    result = adb("shell", "am", "broadcast", "--include-stopped-packages", "-n", STORE + "/.FixtureStateReceiver",
+                 "-a", "com.shomer.ci.SETTINGS_CONTRACT_FIXTURE", "--es", "mode", mode)
+    assert "Broadcast completed" in result, "synthetic fixture state update failed"
+
+
+def expect_restarted(mode, phase):
+    fresh_process()
+    print("Checking fresh Settings fixture process: " + phase, flush=True)
+    result = test(mode)
+    assert re.search(r"PROCESS_PID=\d+", result), "missing fresh process evidence"
+    return result
+
+
 def main():
     lines = [x.split() for x in adb("devices").splitlines()[1:] if x.strip()]
     assert len(lines) == 1 and re.fullmatch(r"emulator-\d+", lines[0][0]) and lines[0][1] == "device"
@@ -59,7 +78,44 @@ def main():
     print("PASS untrusted shell denied read", flush=True)
 
     provider = test("provider")
+    expect_restarted("seedactive", "write a confirmed active checkpoint")
+    fresh_process()
+    set_fixture("error")
+    expect_restarted("retained", "provider error after confirmed active")
+    fresh_process()
+    assert "Success" in adb("uninstall", STORE), "failed to remove synthetic provider"
+    assert packages() == {CONSUMER}
+    expect_restarted("retained", "actual provider/package absent after confirmed active")
+    fresh_process()
+    install("legacy")
+    expect_restarted("retained", "actual v4 legacy after confirmed modern active")
+    fresh_process()
+    install("producer", replace=True)
+    # Updating the same synthetic consumer refreshes permission grant, never
+    # clears its data. The previous trusted cache remains in place.
+    install("consumer", replace=True)
+    assert re.search(r"com\.shomer\.store\.permission\.READ_PARENTAL_STATE: granted=true",
+                     adb("shell", "dumpsys", "package", CONSUMER))
+    set_fixture("error")
+    expect_restarted("retained", "new modern producer read failure before valid response")
+    fresh_process()
+    set_fixture("off")
+    expect_restarted("off-after-restart", "explicit valid off from reinstalled producer")
+    fresh_process()
+    set_fixture("error")
+    expect_restarted("retained-off", "provider error after confirmed off")
+    fresh_process()
+    assert "Success" in adb("uninstall", STORE)
+    expect_restarted("retained-off", "actual provider absent after confirmed off")
+    expect_restarted("corrupt", "stage invalid UTF-8 in synthetic app-private checkpoint")
+    expect_restarted("cold-corrupt", "invalid UTF-8 cache after process restart")
+    expect_restarted("oversize", "stage oversized synthetic app-private checkpoint")
+    expect_restarted("cold-corrupt", "oversized cache after process restart")
+    print("PASS checkpoint persisted across real force-stop/restart, actual fixture absence/downgrade/error, explicit off and malformed/cache bounds", flush=True)
+
+    fresh_process()
     assert "Success" in adb("uninstall", CONSUMER)
+    install("producer")
     install("consumer-wrong-signer")
     assert packages() == {CONSUMER, STORE}
     test("denied")

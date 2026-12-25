@@ -27,6 +27,19 @@ class ReaderInstrumentation : Instrumentation() {
             val store = "com.shomer.store"
             val restricted = setOf("com.example.one", "com.example.two")
             fun read() = StoreControls.read(c)
+            lines += "PROCESS_PID=" + android.os.Process.myPid()
+            fun setFixture(value: String) {
+                val change = CountDownLatch(1)
+                val observer = StoreControls.observe(c) { change.countDown() }
+                checkNotNull(observer)
+                try {
+                    c.sendBroadcast(Intent("com.shomer.ci.SETTINGS_CONTRACT_FIXTURE")
+                        .setClassName(store, "com.shomer.store.FixtureStateReceiver").putExtra("mode", value))
+                    check(change.await(8, TimeUnit.SECONDS)) { "observer did not refresh for $value" }
+                } finally {
+                    StoreControls.unobserve(c, observer)
+                }
+            }
             when (mode) {
                 "absent" -> {
                     check(read() == StorePolicy.Absent)
@@ -46,24 +59,47 @@ class ReaderInstrumentation : Instrumentation() {
                     check(read() == StorePolicy.Unavailable(emptySet()))
                     lines += "PASS wrong-signer denial is unavailable, not off"
                 }
+                "seedactive" -> {
+                    setFixture("blocked")
+                    val active = read()
+                    check(active is StorePolicy.Known && active.enabled && active.blocked == restricted && active.revision > 0L)
+                    check(StoreControls.lastKnownBlocked() == restricted)
+                    check(java.io.File(c.filesDir, "ordinary_store_state.cache").length() in 1L..513000L)
+                    lines += "PASS active trusted checkpoint written"
+                }
+                "retained" -> {
+                    check(read() == StorePolicy.Unavailable(restricted))
+                    check(StoreControls.lastKnownBlocked() == restricted)
+                    lines += "PASS process-restored known restrictions during unavailable producer"
+                }
+                "off-after-restart" -> {
+                    val off = read()
+                    check(off is StorePolicy.Known && !off.enabled && off.blocked == restricted)
+                    check(StoreControls.lastKnownBlocked().isEmpty())
+                    lines += "PASS explicit valid off after restart clears durable effective restrictions"
+                }
+                "retained-off" -> {
+                    check(read() == StorePolicy.Unavailable(emptySet()))
+                    check(StoreControls.lastKnownBlocked().isEmpty())
+                    lines += "PASS process-restored explicit off checkpoint remains empty with unavailable warning"
+                }
+                "corrupt", "oversize" -> {
+                    // Only this standalone fixture's own app-private cache is modified.
+                    val file = java.io.File(c.filesDir, "ordinary_store_state.cache")
+                    file.writeBytes(if (mode == "oversize") ByteArray(513001) else byteArrayOf(0xC3.toByte(), 0x28))
+                    lines += "PASS synthetic cache corruption staged for next process"
+                }
+                "cold-corrupt" -> {
+                    check(read() == StorePolicy.Unavailable(emptySet()))
+                    check(StoreControls.lastKnownBlocked().isEmpty())
+                    lines += "PASS malformed/oversize cache warns without fabricating restrictions"
+                }
                 "provider" -> {
                     check(c.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED)
                     check(c.packageManager.checkSignatures(c.packageName, store) == PackageManager.SIGNATURE_MATCH)
                     check(read() == StorePolicy.Known(false, emptySet(), 0))
                     lines += "PASS exact permission, signer, canonical off row"
 
-                    fun setFixture(value: String) {
-                        val change = CountDownLatch(1)
-                        val observer = StoreControls.observe(c) { change.countDown() }
-                        checkNotNull(observer)
-                        try {
-                            c.sendBroadcast(Intent("com.shomer.ci.SETTINGS_CONTRACT_FIXTURE")
-                                .setClassName(store, "com.shomer.store.FixtureStateReceiver").putExtra("mode", value))
-                            check(change.await(8, TimeUnit.SECONDS)) { "observer did not refresh for $value" }
-                        } finally {
-                            StoreControls.unobserve(c, observer)
-                        }
-                    }
                     setFixture("blocked")
                     check(read() == StorePolicy.Known(true, restricted, 1))
                     check(StoreControls.lastKnownBlocked() == restricted)

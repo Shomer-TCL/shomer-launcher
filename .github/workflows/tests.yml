@@ -25,10 +25,10 @@ jobs:
               *) echo "Unexpected production change: $file"; exit 1 ;;
             esac
           done
-          # Exact safe source blobs from Shomer-TCL/shomer-settings@952bc8acfd0db9abbb1aa078298d3fdfec2182f7.
-          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StoreControls.kt)" = c27e058faabefac457a2cad757d4cb724a07a8b7
-          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StorePolicy.kt)" = 5c2cc8a8c5819483cb901474b00dc3de075d9150
-          test "$(git hash-object settings-contract-fixture/consumer/src/test/java/com/shomer/settings/StorePolicyTest.kt)" = e53ce47a73a686b98d911386dee022297f54bc79
+          # Exact safe source blobs from Shomer-TCL/shomer-settings@a1bb225ca3b93c76c9abb5837cf163c3183cb918.
+          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StoreControls.kt)" = d43dc3977c8ab4b6f4e65591ccaeab9ad4bb88bd
+          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StorePolicy.kt)" = 9f82f10b69544d10b61d368e4e2304aa95c80b3f
+          test "$(git hash-object settings-contract-fixture/consumer/src/test/java/com/shomer/settings/StorePolicyTest.kt)" = ea80f7f3f58a45bc14dc17a590ddd6a3e5b314c8
           python3 -m py_compile .github/scripts/settings-contract-e2e.py
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
