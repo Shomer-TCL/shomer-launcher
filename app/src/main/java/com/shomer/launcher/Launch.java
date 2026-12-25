@@ -74,12 +74,14 @@ final class Launch {
 
     /** The Messages key: Shomer Messages' conversation list. */
     static boolean messages(Activity a) {
+        if (!permitted(a, AppRules.MESSAGES)) return false;
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.MESSAGES) || openPackage(a, AppRules.MESSAGES),
                 "Shomer Messages");
     }
 
     static boolean message(Activity a, String number) {
+        if (!permitted(a, AppRules.MESSAGES)) return false;
         Intent i = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null));
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.MESSAGES), "Shomer Messages");
     }

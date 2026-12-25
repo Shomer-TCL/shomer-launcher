@@ -28,7 +28,7 @@ public class ParentalStateTest {
     @Test public void exactTypedSchemaAndEssentials() throws Exception {
         ParentalState.Read r = state(1, "[\"com.example.app\",\"com.shomer.phone\",\"com.shomer.store\",\"com.shomer.settings\",\"com.shomer.messages\",\"com.shomer.launcher\"]", 12);
         assertEquals(ParentalState.Status.READY, r.status);
-        assertEquals(java.util.Set.of("com.example.app"), r.blocked);
+        assertEquals("Messages can be blocked", java.util.Set.of("com.example.app", "com.shomer.messages"), r.blocked);
         assertEquals(12L, r.revision);
         assertEquals(ParentalState.Status.UNAVAILABLE, ParentalState.decode(null).status);
         assertEquals(ParentalState.Status.UNAVAILABLE, ParentalState.decode(row(2, "[]", 3)).status);

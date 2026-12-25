@@ -142,7 +142,7 @@ final class ParentalState {
 
     static boolean essential(String pkg) {
         return BuildInfo.SELF.equals(pkg) || AppRules.STORE.equals(pkg) || AppRules.SETTINGS.equals(pkg)
-                || AppRules.PHONE.equals(pkg) || AppRules.MESSAGES.equals(pkg);
+                || AppRules.PHONE.equals(pkg);
     }
 
     /** Main-thread publication; explicit successful off clears the block set. */

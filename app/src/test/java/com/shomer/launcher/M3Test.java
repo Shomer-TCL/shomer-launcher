@@ -245,6 +245,20 @@ public class M3Test {
     }
 
     @Test
+    public void messagesKeyOpensNothingWhileMessagesIsBlocked() throws Exception {
+        a.model.parental.accept(ParentalStateTest.state(1, "[\"com.shomer.messages\"]", 5));
+        for (int code : new int[]{HomeActivity.KEYCODE_MESSENGER, KeyEvent.KEYCODE_ENVELOPE}) {
+            key(code);
+            assertNull("key " + code, started());
+        }
+        assertFalse(Launch.message(a, "5551234"));
+        assertNull("a text to a number", started());
+        a.model.parental.accept(ParentalStateTest.state(1, "[]", 6));
+        key(KeyEvent.KEYCODE_ENVELOPE);
+        assertEquals(AppRules.MESSAGES, started().getPackage());
+    }
+
+    @Test
     public void callKeySendsThePhonesCallButton_notItsDialer() {
         key(KeyEvent.KEYCODE_CALL);
         Intent in = started();
