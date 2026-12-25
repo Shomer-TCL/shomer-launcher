@@ -90,12 +90,20 @@ class ReaderInstrumentation : Instrumentation() {
                         val previous = StorePolicy.Known(true, restricted, 1)
                         check(memory.finish(memory.begin(), previous, "modern-install") == previous)
                         val after = memory.finish(memory.begin(), lost)
-                        if (after.lastKnownBlocked() != restricted) {
-                            lines += "POLICY_GAP known modern active -> $name clears ${restricted.size} previously confirmed restrictions; current exact behavior"
-                        } else {
-                            lines += "PASS known modern active -> $name retains restrictions"
-                        }
+                        check(after == StorePolicy.Unavailable(restricted)) { "known modern active -> $name erased restrictions: $after" }
+                        check(memory.currentlyBlocked() == restricted && after.blockedOrNull() == null)
+                        lines += "PASS known modern active -> $name retains restrictions"
+                        val explicitOff = StorePolicy.Known(false, restricted, 2)
+                        check(memory.finish(memory.begin(), explicitOff, "modern-install") == explicitOff)
+                        check(memory.finish(memory.begin(), lost) == StorePolicy.Unavailable(emptySet()))
                     }
+                    val firstFailure = StorePolicyMemory()
+                    check(firstFailure.finish(firstFailure.begin(), StorePolicy.Absent) == StorePolicy.Absent)
+                    check(firstFailure.finish(firstFailure.begin(), StorePolicy.Legacy) == StorePolicy.Legacy)
+                    check(firstFailure.finish(firstFailure.begin(), StorePolicy.Unavailable(emptySet()), modernProducer = true) is StorePolicy.Unavailable)
+                    check(firstFailure.finish(firstFailure.begin(), StorePolicy.Absent) == StorePolicy.Unavailable(emptySet()))
+                    check(firstFailure.finish(firstFailure.begin(), StorePolicy.Legacy) == StorePolicy.Unavailable(emptySet()))
+                    lines += "PASS modern producer seen before valid read never becomes legacy; explicit off alone clears effective set"
                 }
                 else -> error("Unknown test mode")
             }

@@ -65,11 +65,10 @@ def main():
     test("denied")
     assert adb("shell", "id", "-u") == "2000" and packages() == {CONSUMER, STORE}
     print("PASS actual Android11 resolver, signature, observer and malformed/error/revision fixtures", flush=True)
-    # The exact Settings memory class intentionally treats Absent/Legacy as off.
-    # Show that behavior explicitly; do not advertise this as a fully safe policy
-    # until the owner-scoped consumer behavior matches the retained-known rule.
-    if "POLICY_GAP " in provider:
-        raise AssertionError("Known active Settings restrictions are cleared by later absent/legacy states; policy parity gap confirmed")
+    for evidence in ("PASS known modern active -> Absent retains restrictions",
+                     "PASS known modern active -> Legacy retains restrictions",
+                     "PASS modern producer seen before valid read never becomes legacy; explicit off alone clears effective set"):
+        assert evidence in provider, "missing native policy-parity evidence: " + evidence
 
 
 if __name__ == "__main__":

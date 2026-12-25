@@ -25,9 +25,10 @@ jobs:
               *) echo "Unexpected production change: $file"; exit 1 ;;
             esac
           done
-          # Exact safe source blobs from Shomer-TCL/shomer-settings@436fca0826c04c73db0eb95d91f93f647ccb4ea3.
-          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StoreControls.kt)" = 85afc8dab4d4c5a32434909b63910e5d6cd3a3c0
-          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StorePolicy.kt)" = 049c4dd355326e53ace730cff2d1b12b2d3fd1ae
+          # Exact safe source blobs from Shomer-TCL/shomer-settings@952bc8acfd0db9abbb1aa078298d3fdfec2182f7.
+          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StoreControls.kt)" = c27e058faabefac457a2cad757d4cb724a07a8b7
+          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StorePolicy.kt)" = 5c2cc8a8c5819483cb901474b00dc3de075d9150
+          test "$(git hash-object settings-contract-fixture/consumer/src/test/java/com/shomer/settings/StorePolicyTest.kt)" = e53ce47a73a686b98d911386dee022297f54bc79
           python3 -m py_compile .github/scripts/settings-contract-e2e.py
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
@@ -42,7 +43,7 @@ jobs:
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/gradle-8.7-bin.zip" https://services.gradle.org/distributions/gradle-8.7-bin.zip
           echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $RUNNER_TEMP/gradle-8.7-bin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle-8.7-bin.zip" -d "$RUNNER_TEMP"
-          python3 .github/scripts/maven-retry.py "$RUNNER_TEMP/gradle-8.7/bin/gradle" -p settings-contract-fixture --no-daemon :consumer:assembleDebug :producer:assembleDebug :legacy:assembleDebug :modernmissing:assembleDebug
+          python3 .github/scripts/maven-retry.py "$RUNNER_TEMP/gradle-8.7/bin/gradle" -p settings-contract-fixture --no-daemon :consumer:testDebugUnitTest :consumer:assembleDebug :producer:assembleDebug :legacy:assembleDebug :modernmissing:assembleDebug
       - name: Sign synthetic fixtures with disposable keys only
         shell: bash
         run: |
