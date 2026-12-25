@@ -87,6 +87,16 @@ public class HomeActivity extends Activity {
         frame.setOrientation(LinearLayout.VERTICAL);
         statusSpace = new View(this);
         frame.addView(statusSpace, new LinearLayout.LayoutParams(-1, Look.px(20)));
+        android.widget.TextView parentalNotice = Look.text(this, "Parental controls unavailable · reopen to retry", 10, 500, Look.TX);
+        parentalNotice.setGravity(android.view.Gravity.CENTER);
+        parentalNotice.setPadding(Look.px(4), Look.px(2), Look.px(4), Look.px(2));
+        parentalNotice.setVisibility(model.parental.unavailableState() ? View.VISIBLE : View.GONE);
+        frame.addView(parentalNotice, new LinearLayout.LayoutParams(-1, -2));
+        model.listen(() -> {
+            parentalNotice.setVisibility(model.parental.unavailableState() ? View.VISIBLE : View.GONE);
+            Screen visible = top();
+            if (visible instanceof Sheet && ((Sheet) visible).isPolicyBlocked()) close();
+        });
         content = new FrameLayout(this);
         frame.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         frame.addView(skBar = softBar(), new LinearLayout.LayoutParams(-1, Look.px(30)));
@@ -141,7 +151,10 @@ public class HomeActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         // The Home key (or another app's "go home"): back to Home, everything above it closed.
-        if (Intent.ACTION_MAIN.equals(intent.getAction())) home();
+        if (Intent.ACTION_MAIN.equals(intent.getAction())) {
+            model.refreshParental();
+            home();
+        }
     }
 
     @Override

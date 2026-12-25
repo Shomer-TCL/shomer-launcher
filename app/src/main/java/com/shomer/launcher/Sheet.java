@@ -31,6 +31,12 @@ class Sheet extends Screen {
     String title = "", meta = "";
     /** Header icon: an app's tile, or a glyph when there is no app. */
     App icon;
+    String guardedPackage;
+
+    boolean isPolicyBlocked() {
+        String pkg = guardedPackage != null ? guardedPackage : icon == null ? null : icon.pkg;
+        return app != null && app.model.blocked(pkg);
+    }
     char glyph;
     int glyphColor = Look.CARD2;
     int at;
@@ -141,6 +147,7 @@ class Sheet extends Screen {
     /** Closes the sheet, then runs the row (so a row may open its own screen on top). */
     void run(int i) {
         if (app.top() != this) return;
+        if (isPolicyBlocked()) { app.close(); return; }
         Row r = rows.get(i);
         app.close();
         if (r.run != null) r.run.run();

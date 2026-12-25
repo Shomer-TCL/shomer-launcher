@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+// CI only: a stand-in for ordinary Store (same owner package, signature permission, parental state) that the
+// emulator test installs next to the launcher's debug APK. Never part of a release or the ROM.
+android {
+    namespace 'com.shomer.store'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.shomer.store'
+        minSdk 30
+        targetSdk 30
+        versionCode 5
+        versionName 'ci-fake'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false; disable 'ExpiredTargetSdkVersion' }
+}

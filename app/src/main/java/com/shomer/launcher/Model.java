@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -36,6 +37,7 @@ final class Model {
     private final Context c;
     final Prefs prefs;
     final Arrange arrange = new Arrange();
+    final ParentalState parental;
     final Map<String, App> apps = new LinkedHashMap<>();
     private final List<Listener> listeners = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -45,6 +47,17 @@ final class Model {
     private boolean discovering;
     private int packageRevision;
     private boolean alertsPending;
+    private final ExecutorService policyWorker = Executors.newSingleThreadExecutor();
+    private boolean policyReading;
+    private int policyGeneration;
+    private boolean policyObserverRegistered;
+    // A stuck provider leaves the last confirmed block set in force and exposes the warning.
+    private final Runnable policyTimeout = () -> {
+        if (started && policyReading) applyParental(ParentalState.unavailable());
+    };
+    private final ContentObserver policyObserver = new ContentObserver(main) {
+        @Override public void onChange(boolean selfChange) { refreshParental(); }
+    };
     /** False while Home is in the background: notification changes are only noted, and counted on return. */
     private boolean shown = true;
     private boolean alertsMissed;
@@ -79,6 +92,7 @@ final class Model {
     Model(Context c, Prefs prefs) {
         this.c = c;
         this.prefs = prefs;
+        parental = new ParentalState(c);
         prefs.load(arrange);
         publish(scanPackages());
     }
@@ -116,6 +130,7 @@ final class Model {
     private void post() {
         if (!started) return;
         packageRevision++;
+        refreshParental();
         main.removeCallbacks(refreshPackages);
         main.postDelayed(refreshPackages, REFRESH_DELAY_MS);
     }
@@ -135,6 +150,11 @@ final class Model {
         NotifListener.onChange = notificationChanges;
         NotifListener.onRemoval = notificationRemovals;
         NotifListener.rebind(c);
+        try {
+            c.getContentResolver().registerContentObserver(ParentalState.URI, false, policyObserver);
+            policyObserverRegistered = true;
+        } catch (RuntimeException ignored) { /* Resume and package changes still refresh. */ }
+        refreshParental();
     }
 
     void stop() {
@@ -144,12 +164,51 @@ final class Model {
         alertsPending = false;
         removalQueued.set(false);
         discovery.shutdownNow();
+        policyWorker.shutdownNow();
+        if (policyObserverRegistered) {
+            try { c.getContentResolver().unregisterContentObserver(policyObserver); }
+            catch (RuntimeException ignored) {}
+            policyObserverRegistered = false;
+        }
         try { c.unregisterReceiver(packages); } catch (IllegalArgumentException ignored) {}
         LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
         if (la != null) try { la.unregisterCallback(launcherCb); } catch (RuntimeException ignored) {}
         if (NotifListener.onChange == notificationChanges) NotifListener.onChange = null;
         if (NotifListener.onRemoval == notificationRemovals) NotifListener.onRemoval = null;
     }
+
+    /** One active policy query; a newer observer/resume event invalidates older results. */
+    void refreshParental() {
+        if (!started) return;
+        policyGeneration++;
+        readParental();
+    }
+
+    private void readParental() {
+        if (!started || policyReading) return;
+        policyReading = true;
+        main.postDelayed(policyTimeout, 5000);
+        final int generation = policyGeneration;
+        policyWorker.execute(() -> {
+            ParentalState.Read read = ParentalState.read(c);
+            main.post(() -> {
+                policyReading = false;
+                main.removeCallbacks(policyTimeout);
+                if (!started) return;
+                if (generation != policyGeneration) { readParental(); return; }
+                applyParental(read);
+            });
+        });
+    }
+
+    void applyParental(ParentalState.Read read) {
+        if (!parental.accept(read)) return;
+        badges(false);
+        notifyChanged();
+        for (Runnable r : new ArrayList<>(alertWatchers)) r.run();
+    }
+
+    boolean blocked(String pkg) { return parental.blocked(pkg); }
 
     private void discover() {
         if (!started || discovering) return;
@@ -249,6 +308,7 @@ final class Model {
     /** Home is back: count badges, and tell the alert screens if anything changed while away. */
     void homeShown() {
         shown = true;
+        refreshParental();
         if (alertsMissed) {
             alertsMissed = false;
             alertsChanged();
@@ -260,7 +320,7 @@ final class Model {
     private void badges(boolean tell) {
         Map<String, Integer> n = new HashMap<>();
         for (StatusBarNotification s : NotifListener.current()) {
-            if (!s.isClearable()) continue;
+            if (!s.isClearable() || blocked(s.getPackageName())) continue;
             n.merge(s.getPackageName(), 1, Integer::sum);
         }
         boolean diff = false;
@@ -275,7 +335,7 @@ final class Model {
 
     private List<App> of(Collection<String> keys) {
         List<App> out = new ArrayList<>();
-        for (String k : keys) { App a = apps.get(k); if (a != null) out.add(a); }
+        for (String k : keys) { App a = apps.get(k); if (a != null && !blocked(a.pkg)) out.add(a); }
         return out;
     }
 
@@ -285,7 +345,7 @@ final class Model {
     List<App> hidden() { return of(arrange.hiddenShownNowhere(apps.keySet())); }
 
     App byPkg(String pkg) {
-        for (App a : apps.values()) if (a.pkg.equals(pkg)) return a;
+        for (App a : apps.values()) if (a.pkg.equals(pkg) && !blocked(pkg)) return a;
         return null;
     }
 

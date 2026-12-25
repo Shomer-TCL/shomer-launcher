@@ -479,7 +479,9 @@ final class AlertsScreen extends Screen {
         access = NotifListener.hasAccess(app);
         List<StatusBarNotification> snapshot = access ? NotifListener.snapshot() : null;
         list.clear();
-        if (snapshot != null) list.addAll(snapshot);
+        if (snapshot != null) for (StatusBarNotification item : snapshot) {
+            if (!app.model.blocked(item.getPackageName())) list.add(item);
+        }
         alertBox.removeAllViews();
         alerts.clear();
         last = null;
@@ -637,7 +639,10 @@ final class AlertsScreen extends Screen {
     private StatusBarNotification currentAlert(AlertTarget target) {
         if (NotifListener.hasAccess(app)) {
             for (StatusBarNotification alert : NotifListener.current()) {
-                if (target.equals(targetOf(alert))) return alert;
+                if (target.equals(targetOf(alert))) {
+                    if (Launch.permitted(app, alert.getPackageName())) return alert;
+                    return null;
+                }
             }
         }
         Launch.toast(app, "This alert is no longer available");
@@ -647,6 +652,8 @@ final class AlertsScreen extends Screen {
     void openAlert(StatusBarNotification shown) {
         StatusBarNotification s = currentAlert(targetOf(shown));
         if (s == null) return;
+        if (s.getNotification() != null && s.getNotification().contentIntent != null
+                && !Launch.permitted(app, s.getNotification().contentIntent.getCreatorPackage())) return;
         if (NotifListener.open(app, s)) {
             app.home();
         } else {
@@ -663,22 +670,23 @@ final class AlertsScreen extends Screen {
         if (s == null) return;
         Sheet sh = new Sheet();
         sh.icon = app.model.byPkg(s.getPackageName());
+        sh.guardedPackage = s.getPackageName();
         sh.glyph = Icon.NOTIFICATIONS;
         sh.title = title(s).length() > 0 ? title(s).toString() : sh.icon != null ? sh.icon.label : "Alert";
         sh.meta = "";
         for (Notification.Action ac : NotifListener.actions(s)) {
             if (NotifListener.replyInput(ac) != null) {
                 sh.add(Icon.MESSAGE, ac.title.toString(), () -> {
-                    if (currentAlert(target) == null) return;
+                    if (currentAlert(target) == null || !Launch.permitted(app, ac.actionIntent.getCreatorPackage())) return;
                     app.open(new TextEntry(ac.title.toString(), "", "Send", text -> {
-                        if (currentAlert(target) != null && !NotifListener.act(app, ac, text)) {
+                        if (currentAlert(target) != null && Launch.permitted(app, ac.actionIntent.getCreatorPackage()) && !NotifListener.act(app, ac, text)) {
                             Launch.toast(app, "Couldn't send");
                         }
                     }));
                 });
             } else {
                 sh.add(Icon.CHECK, ac.title.toString(), () -> {
-                    if (currentAlert(target) != null && !NotifListener.act(app, ac, null)) {
+                    if (currentAlert(target) != null && Launch.permitted(app, ac.actionIntent.getCreatorPackage()) && !NotifListener.act(app, ac, null)) {
                         Launch.toast(app, "That didn't work");
                     }
                 });
