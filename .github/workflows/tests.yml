@@ -1,88 +1,93 @@
-name: Launcher tests
+name: Ordinary Settings read-only contract fixture
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/tests.yml
-      - .github/scripts/launcher-e2e.py
-      - .github/scripts/maven-retry.py
-      - .github/scripts/maven-retry-test.py
-  pull_request:
-    branches: [main]
-    paths:
-      - app/**
-      - fakecalendar/**
-      - fakeparental/**
-      - gradle/**
-      - '**/*.gradle'
-      - '**/*.gradle.kts'
-      - gradle.properties
-      - gradlew
-      - .github/workflows/tests.yml
-      - .github/scripts/launcher-e2e.py
-      - .github/scripts/maven-retry.py
-      - .github/scripts/maven-retry-test.py
 
 permissions:
   contents: read
 
 jobs:
-  android-tests:
+  contract-fixture:
     runs-on: ubuntu-24.04
     timeout-minutes: 54
     steps:
-      - name: Put Android SDK command-line tools on PATH
-        # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
-        run: |
-          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
-            printf '%s\n' "$d" >> "$GITHUB_PATH"
-          done
-          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+          fetch-depth: 0
+      - name: Confirm exact public Settings reader blobs and QA-only tree
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 77cbec60b90ddaaa762655fb7d55f34092c43285 HEAD
+          git diff --name-only 77cbec60b90ddaaa762655fb7d55f34092c43285 HEAD | while IFS= read -r file; do
+            case "$file" in
+              settings-contract-fixture/*|.github/scripts/settings-contract-e2e.py|.github/workflows/tests.yml) ;;
+              *) echo "Unexpected production change: $file"; exit 1 ;;
+            esac
+          done
+          # Exact safe source blobs from Shomer-TCL/shomer-settings@436fca0826c04c73db0eb95d91f93f647ccb4ea3.
+          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StoreControls.kt)" = 85afc8dab4d4c5a32434909b63910e5d6cd3a3c0
+          test "$(git hash-object settings-contract-fixture/consumer/src/main/java/com/shomer/settings/StorePolicy.kt)" = 049c4dd355326e53ace730cff2d1b12b2d3fd1ae
+          python3 -m py_compile .github/scripts/settings-contract-e2e.py
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Android build tools and validate the smoke test
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+      - name: Compile only the isolated ordinary Settings fixture
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
-          python3 -m py_compile .github/scripts/launcher-e2e.py .github/scripts/maven-retry.py .github/scripts/maven-retry-test.py
-          python3 .github/scripts/maven-retry-test.py
-      - name: Run unit tests and build an emulator-only debug APK
-        run: |
+          set -euo pipefail
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/gradle-8.7-bin.zip" https://services.gradle.org/distributions/gradle-8.7-bin.zip
           echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $RUNNER_TEMP/gradle-8.7-bin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle-8.7-bin.zip" -d "$RUNNER_TEMP"
-          python3 .github/scripts/maven-retry.py "$RUNNER_TEMP/gradle-8.7/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug :fakecalendar:assembleDebug :fakeparental:assembleDebug
-      - name: Enable Android emulator acceleration
+          python3 .github/scripts/maven-retry.py "$RUNNER_TEMP/gradle-8.7/bin/gradle" -p settings-contract-fixture --no-daemon :consumer:assembleDebug :producer:assembleDebug :legacy:assembleDebug :modernmissing:assembleDebug
+      - name: Sign synthetic fixtures with disposable keys only
+        shell: bash
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          set -euo pipefail
+          tool="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          out="$RUNNER_TEMP/contract-apks"
+          mkdir -p "$out"
+          for name in same wrong; do
+            keytool -genkeypair -storetype JKS -keystore "$RUNNER_TEMP/contract-$name.jks" \
+              -storepass android -keypass android -alias fixture -keyalg RSA -keysize 2048 \
+              -validity 1 -dname "CN=Disposable Settings fixture $name"
+          done
+          sign() {
+            "$tool" sign --ks "$RUNNER_TEMP/contract-$3.jks" --ks-pass pass:android --key-pass pass:android \
+              --ks-key-alias fixture --out "$2" "$1"
+            "$tool" verify "$2"
+          }
+          shopt -s nullglob
+          for module in consumer producer legacy modernmissing; do
+            apk=(settings-contract-fixture/"$module"/build/outputs/apk/debug/*.apk)
+            test "${#apk[@]}" = 1
+            sign "${apk[0]}" "$out/$module.apk" same
+          done
+          consumer=(settings-contract-fixture/consumer/build/outputs/apk/debug/*.apk)
+          sign "${consumer[0]}" "$out/consumer-wrong-signer.apk" wrong
+          cert() { "$tool" verify --print-certs "$1" | grep 'certificate SHA-256 digest:'; }
+          good=$(cert "$out/consumer.apk")
+          test "$good" = "$(cert "$out/producer.apk")"
+          test "$good" = "$(cert "$out/legacy.apk")"
+          test "$good" = "$(cert "$out/modernmissing.apk")"
+          test "$good" != "$(cert "$out/consumer-wrong-signer.apk")"
+      - name: Allow runner group to use emulator acceleration
+        run: |
+          sudo chown root:"$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
       - name: Free runner disk for the emulator
-        # The emulator needs about 7.4 GB for its default data partition; runners now
-        # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
-      - name: Install and test the app on Android 11
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Run the read-only contract on a fresh Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 30
           target: default
           arch: x86_64
           disable-animations: true
-          script: python3 .github/scripts/launcher-e2e.py
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 .github/scripts/settings-contract-e2e.py
         env:
-          SHOTS: ${{ runner.temp }}/shots
-      - name: Keep the screenshots
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: screenshots
-          path: |
-            ${{ runner.temp }}/shots
-            shots/card-*.png
-          if-no-files-found: ignore
+          CONTRACT_APKS: ${{ runner.temp }}/contract-apks

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Synthetic test-only producer, never install on a real phone. -->
+    <permission android:name="com.shomer.store.permission.READ_PARENTAL_STATE" android:protectionLevel="signature" />
+    <application android:label="Ordinary provider QA fixture" android:allowBackup="false">
+        <provider android:name=".StateProvider" android:authorities="com.shomer.store.parental"
+            android:exported="true" android:readPermission="com.shomer.store.permission.READ_PARENTAL_STATE" />
+        <receiver android:name=".FixtureStateReceiver" android:exported="true">
+            <intent-filter><action android:name="com.shomer.ci.SETTINGS_CONTRACT_FIXTURE" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>
