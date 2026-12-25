@@ -33,6 +33,19 @@ public class HomeTest {
     }
 
     @Test
+    public void openedLikeAnApp_goesToTheRealHomeInsteadOfASecondOne() {
+        android.content.Intent asApp = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        org.robolectric.android.controller.ActivityController<HomeActivity> c =
+            org.robolectric.Robolectric.buildActivity(HomeActivity.class, asApp).create();
+        assertTrue(c.get().isFinishing());
+        android.content.Intent next = org.robolectric.Shadows.shadowOf(c.get()).getNextStartedActivity();
+        assertTrue(next.hasCategory(android.content.Intent.CATEGORY_HOME));
+        assertEquals(c.get().getPackageName(), next.getPackage());
+        c.destroy();
+    }
+
+    @Test
     public void dockHoldsTheTrioAndThePin_policyAppsNeverShow() {
         HomeScreen h = (HomeScreen) a.top();
         assertEquals(4, h.dockApps.size());

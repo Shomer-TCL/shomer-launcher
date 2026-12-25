@@ -89,6 +89,22 @@ public class ParentalStateTest {
         assertTrue(a.unavailableState());
     }
 
+    /** Store 0.1.5 puts blocked and only-in-the-car apps in the one list this reads; Home needs no difference. */
+    @Test public void blockedAndOnlyCarAppsAreNowhereNotEvenAmongTheHiddenOnes() throws Exception {
+        Fixture.installAll();
+        Context c = RuntimeEnvironment.getApplication();
+        Model m = new Model(c, new Prefs(c));
+        assertNotNull(m.byPkg("com.shomer.music"));
+        m.applyParental(state(1, "[\"com.shomer.email\",\"com.shomer.music\"]", 7));
+        assertNull(m.byPkg("com.shomer.music"));
+        assertNull(m.byPkg("com.shomer.email"));
+        assertNotNull(m.byPkg("com.shomer.gallery"));
+        for (App a : m.hidden()) assertFalse(m.blocked(a.pkg));
+        m.applyParental(state(0, "[]", 8));
+        assertNotNull(m.byPkg("com.shomer.music"));
+        assertNotNull(m.byPkg("com.shomer.email"));
+    }
+
     @Test public void parentalRefreshRemovesExactAppAndRestoresSavedDockAndDrawer() throws Exception {
         Fixture.installAll();
         Fixture.mockupTime();
