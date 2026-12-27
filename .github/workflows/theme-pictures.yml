@@ -95,7 +95,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            python3 .github/theme/setup.py
+            python3 .github/theme/setup.py ${{ inputs.what == 'keys' && '14' || '' }}
             if [ '${{ inputs.what }}' = keys ]; then python3 .github/theme/keys_pics.py shots; else python3 .github/theme/theme_pics.py com.shomer.launcher .github/theme/plan.json shots; fi
       - name: Keep the screenshots
         if: always()

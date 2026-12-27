@@ -2,12 +2,14 @@
 """Puts Home, a stand-in Calendar and empty stand-ins for the Shomer apps on a disposable emulator, for pictures."""
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 HOME = "com.shomer.launcher"
 APPS = "phone messages contacts clock gallery music files recorder calculator camera store settings".split()
+APPS += [f"extra{i}" for i in range(int(sys.argv[1]) if len(sys.argv) > 1 else 0)]   # more pages
 
 
 def adb(*args):
