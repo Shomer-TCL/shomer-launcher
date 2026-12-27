@@ -38,8 +38,8 @@ class Sheet extends Screen {
         return app != null && app.model.blocked(pkg);
     }
     char glyph;
-    int glyphColor = Look.CARD2;
     int at;
+    private boolean filled;
 
     @Override
     boolean overlay() { return true; }
@@ -55,14 +55,16 @@ class Sheet extends Screen {
     @Override
     View build() {
         Context c = app;
-        fill();
+        if (!filled) fill();
+        filled = true;
+        items.clear();
         FrameLayout root = new FrameLayout(c);
         root.setBackgroundColor(0x9E05070A); // rgba(5,7,10,.62): the dimmer over the screen below
         root.setClickable(true);
 
         LinearLayout sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(Look.round(Look.CARD, 16, 0xFF2A313C, 1));
+        sheet.setBackground(Look.round(Look.CARD, 16, Look.EDGE, 1));
         sheet.setPadding(Look.px(6), Look.px(8), Look.px(6), Look.px(6));
 
         LinearLayout hdr = new LinearLayout(c);
@@ -73,7 +75,7 @@ class Sheet extends Screen {
             ic = Tiles.icon(c, icon, 26);
         } else {
             TextView g = Look.icon(c, glyph, 15, 0xFFFFFFFF);
-            g.setBackground(Look.round(glyphColor, 8));
+            g.setBackground(Look.round(Look.GLYPH_TILE, 8));
             ic = g;
         }
         hdr.addView(ic, new LinearLayout.LayoutParams(Look.px(26), Look.px(26)));
@@ -85,7 +87,7 @@ class Sheet extends Screen {
         hdr.addView(m);
         sheet.addView(hdr);
         View line = new View(c);
-        line.setBackgroundColor(0xFF2A313C);
+        line.setBackgroundColor(Look.EDGE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Look.px(1)));
         lp.bottomMargin = Look.px(4);
         sheet.addView(line, lp);
@@ -102,8 +104,9 @@ class Sheet extends Screen {
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
             tp.leftMargin = Look.px(9);
             v.addView(t, tp);
+            Look.track(v);
             v.setOnFocusChangeListener((x, f) -> {
-                g.setTextColor(f ? Look.PALE : Look.DIM);
+                g.setTextColor(f ? Look.FOCUS_ICON : Look.DIM);
                 t.setTypeface(Look.face(f ? 500 : 400));
             });
             v.setContentDescription(r.text);

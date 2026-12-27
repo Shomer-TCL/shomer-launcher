@@ -7,6 +7,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.media.AudioManager;
 import android.net.wifi.WifiManager;
@@ -87,6 +89,8 @@ final class AlertsScreen extends Screen {
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Look.BG);
+        tiles.clear();
+        tileNames.clear();
 
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.BOTTOM);
@@ -148,6 +152,7 @@ final class AlertsScreen extends Screen {
         br.addView(bar, bp);
         br.addView(Look.icon(c, Icon.BRIGHTNESS_HIGH, 15, Look.DIM));
         br.setContentDescription("Brightness unavailable");
+        Look.track(br);
         bright = br;
         LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(-1, Look.px(24));
         brp.setMargins(Look.px(8), Look.px(7), Look.px(8), 0);
@@ -296,15 +301,25 @@ final class AlertsScreen extends Screen {
         };
     }
 
+    /** The focused tile's ring; in the light look a switched-on (blue) tile keeps a cream gap inside its blue ring. */
+    private static Drawable focusedTile(boolean on) {
+        if (!Look.light()) return Look.round(on ? Look.ACC : Look.FOCUS_FILL, 12, 0xFF9CC2FF, 2);
+        if (!on) return Look.round(Look.FOCUS_FILL, 12, Look.ACC, 2);
+        LayerDrawable d = new LayerDrawable(new Drawable[]{Look.round(Look.CARD, 12, Look.FOCUS_TX, 2), Look.round(Look.ACC, 8)});
+        int gap = Look.px(4);
+        d.setLayerInset(1, gap, gap, gap, gap);
+        return d;
+    }
+
     private void paintTiles() {
         for (int i = 0; i < tiles.size(); i++) {
             View b = tiles.get(i);
             int fill = on[i] ? Look.ACC : Look.CARD, line = on[i] ? Look.ACC : Look.LINE;
             StateListDrawable s = new StateListDrawable();
-            s.addState(new int[]{android.R.attr.state_focused}, Look.round(on[i] ? Look.ACC : Look.FOCUS_FILL, 12, 0xFF9CC2FF, 2));
+            s.addState(new int[]{android.R.attr.state_focused}, focusedTile(on[i]));
             s.addState(new int[]{}, Look.round(fill, 12, line, 1));
             b.setBackground(s);
-            ((TextView) ((FrameLayout) b).getChildAt(0)).setTextColor(on[i] ? 0xFFFFFFFF : Look.LABEL);
+            ((TextView) ((FrameLayout) b).getChildAt(0)).setTextColor(on[i] ? 0xFFFFFFFF : b.isFocused() && Look.light() ? Look.FOCUS_TX : Look.LABEL);
             TextView n = tileNames.get(i);
             n.setTextColor(on[i] || b.isFocused() ? Look.TX : Look.DIM);
             n.setTypeface(Look.face(b.isFocused() ? 600 : 400));
@@ -449,7 +464,7 @@ final class AlertsScreen extends Screen {
         @Override
         protected void onDraw(Canvas cv) {
             float h = Look.px(5), y = (getHeight() - h) / 2f, w = getWidth(), k = Look.px(11);
-            p.setColor(0xFF2A313C);
+            p.setColor(Look.TRACK);
             r.set(0, y, w, y + h);
             cv.drawRoundRect(r, h / 2, h / 2, p);
             if (Float.isNaN(level)) return;
@@ -457,7 +472,7 @@ final class AlertsScreen extends Screen {
             p.setColor(Look.LABEL);
             r.set(0, y, x, y + h);
             cv.drawRoundRect(r, h / 2, h / 2, p);
-            p.setColor(0xFFFFFFFF);
+            p.setColor(Look.KNOB);
             cv.drawCircle(Math.max(k / 2, x), getHeight() / 2f, k / 2, p);
         }
     }
@@ -544,10 +559,11 @@ final class AlertsScreen extends Screen {
         LinearLayout tx = new LinearLayout(c);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.addView(Look.text(c, a, 12, 600, Look.TX));
-        if (b != null) tx.addView(Look.text(c, b, 11, 400, 0xFFB8C1CD));
+        if (b != null) tx.addView(Look.text(c, b, 11, 400, Look.BODY));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
         tp.leftMargin = Look.px(8);
         r.addView(tx, tp);
+        Look.track(r);
         r.setContentDescription(a);
         return r;
     }
@@ -596,6 +612,7 @@ final class AlertsScreen extends Screen {
             ic = t;
         } else {
             TextView g = Look.icon(c, Icon.NOTIFICATIONS, 14, 0xFFFFFFFF);
+            g.setTag(Look.KEEP);
             g.setBackground(Look.round(0xFF5E6B7E, 7));
             ic = g;
         }
@@ -621,11 +638,12 @@ final class AlertsScreen extends Screen {
             ct.setTag("code");
             tx.addView(ct);
         } else if (body.length() > 0) {
-            tx.addView(Look.text(c, body, 11, 400, 0xFFB8C1CD));
+            tx.addView(Look.text(c, body, 11, 400, Look.BODY));
         }
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
         tp.leftMargin = Look.px(8);
         r.addView(tx, tp);
+        Look.track(r);
         r.setContentDescription(title);
         r.setOnClickListener(v -> openAlert(s));
         return r;

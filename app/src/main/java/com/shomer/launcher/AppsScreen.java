@@ -109,6 +109,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         cp.leftMargin = Look.px(3);
         fb.addView(cursor, cp);
         fb.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        Look.track(fb);
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, Look.px(30));
         fp.setMargins(Look.px(8), 0, Look.px(8), Look.px(6));
         col.addView(fb, fp);
@@ -125,7 +126,8 @@ final class AppsScreen extends Screen implements Model.Listener {
         });
 
         app.model.listen(this);
-        load(null);
+        if (moving()) render(); // drawn again mid-move: the order being tried stays
+        else load(null);
         return root;
     }
 
@@ -162,7 +164,10 @@ final class AppsScreen extends Screen implements Model.Listener {
             emptyMessage = Look.text(app, emptyLabel, 13, 400, Look.DIM);
             emptyMessage.setGravity(Gravity.CENTER);
             emptyMessage.setPadding(Look.px(8), Look.px(10), Look.px(8), Look.px(10));
-            if (!list) Look.stop(emptyMessage, null, 10);
+            if (!list) {
+                Look.stop(emptyMessage, null, 10);
+                Look.track(emptyMessage);
+            }
             body.addView(emptyMessage, new LinearLayout.LayoutParams(-1, -2));
         } else if (list) {
             for (int i = 0; i < n; i++) body.addView(row(shown.get(from + i)), rowParams());
@@ -266,7 +271,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         in.addView(name, np);
         t.addView(in, new FrameLayout.LayoutParams(-1, -1));
         t.setOnFocusChangeListener((v, f) -> {
-            name.setTextColor(f ? Look.TX : Look.LABEL);
+            name.setTextColor(f ? Look.light() ? Look.FOCUS_TX : Look.TX : Look.LABEL);
             name.setTypeface(Look.face(f ? 600 : 400));
             icon.setScaleX(f ? 1.08f : 1f);
             icon.setScaleY(f ? 1.08f : 1f);
@@ -281,7 +286,7 @@ final class AppsScreen extends Screen implements Model.Listener {
             int[] grav = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
                     Gravity.START | Gravity.TOP, Gravity.END | Gravity.TOP};
             for (int k = 0; k < 4; k++) {
-                TextView ar = Look.icon(c, g[k], 14, Look.KEYNUM_F);
+                TextView ar = Look.icon(c, g[k], 14, Look.CHEVRON);
                 FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(-2, -2, grav[k]);
                 if (k == 0) ap.topMargin = -Look.px(1);
                 if (k == 1) ap.bottomMargin = -Look.px(2);
@@ -310,6 +315,7 @@ final class AppsScreen extends Screen implements Model.Listener {
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
         np.leftMargin = Look.px(10);
         r.addView(name, np);
+        Look.track(r);
         r.setOnClickListener(this::openRendered);
         r.setContentDescription(a.accessibilityLabel());
         items.add(r);

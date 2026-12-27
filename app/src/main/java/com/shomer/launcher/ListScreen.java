@@ -124,9 +124,10 @@ abstract class ListScreen extends Screen implements Model.Listener {
             v.addView(t, tp);
             TextView val = Look.text(c, r.value == null ? "" : r.value, 11.5f, 400, Look.DIM);
             v.addView(val);
+            Look.track(v);
             v.setOnFocusChangeListener((x, fo) -> {
                 t.setTypeface(Look.face(fo ? 500 : 400));
-                val.setTextColor(fo ? 0xFFFFFFFF : Look.DIM);
+                val.setTextColor(fo ? Look.FOCUS_TX : Look.DIM);
             });
             v.setContentDescription(RenderedRow.describe(r.text, r.value));
             v.setOnClickListener(x -> {

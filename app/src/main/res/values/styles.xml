@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Home" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <style name="Home" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:colorBackground">#0B0E13</item>
+        <item name="android:colorBackground">@color/bg</item>
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <!-- transparent: a TCL MenuBar that survives TclMenuBar is see-through, not a dead strip over our bar -->
@@ -11,6 +11,8 @@
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:defaultFocusHighlightEnabled">false</item>
-        <item name="android:colorAccent">#3D8BFF</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

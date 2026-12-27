@@ -1,6 +1,8 @@
 package com.shomer.launcher;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -9,6 +11,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 /**
@@ -19,13 +22,87 @@ import android.widget.TextView;
 final class Look {
     private Look() {}
 
-    /** Window background: Dark (default) or Black, from Settings › Theme. */
-    static int BG = 0xFF0B0E13;
-    static final int CARD = 0xFF161B22, CARD2 = 0xFF1C222B, LINE = 0xFF232A35;
-    static final int TX = 0xFFF2F4F7, DIM = 0xFF9AA4B2, ACC = 0xFF3D8BFF, FOCUS_FILL = 0xFF1E2A3C;
-    static final int SOFT_BAR = 0xFF10141A, LABEL = 0xFFC9D1DC, KEYNUM = 0xFF5D6878, KEYNUM_F = 0xFF8DB8FF;
-    static final int HINT = 0xFF6B7688, MATCH = 0xFF7FB0FF, PALE = 0xFFBFD4FF, BADGE = 0xFFE5484D, DOT = 0xFF3A4350;
-    static final int DOCK_BG = 0xEB161B22;
+    /** Settings › Theme, as stored: 0 and 1 are what 0.1.7 and earlier stored; nothing stored = FOLLOW. */
+    static final int DARK = 0, BLACK = 1, LIGHT = 2, FOLLOW = 3;
+
+    /** The look in use now: LIGHT, DARK or BLACK (FOLLOW is already settled into one of them). */
+    static int look = -1;
+    static int BG, CARD, CARD2, LINE, TX, DIM, ACC, FOCUS_FILL, SOFT_BAR, LABEL, DOCK_BG;
+    /** On a focused row: its text, and its icon. */
+    static int FOCUS_TX, FOCUS_ICON;
+    /** Chevrons and move arrows on a focused row; the letters a search matched; the Hebrew date; an alert's words. */
+    static int CHEVRON, MATCH, HEBREW, BODY;
+    static int BADGE, DOT, EDGE, TRACK, KNOB, GLOW, GLYPH_TILE, FIRE, MOON;
+
+    static { use(DARK); }
+
+    /** The look for a stored theme choice on this phone now. */
+    static int choose(int theme, Context c) {
+        if (theme == DARK || theme == BLACK || theme == LIGHT) return theme;
+        int night = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES ? DARK : LIGHT;
+    }
+
+    static boolean light() { return look == LIGHT; }
+
+    static void use(int which) {
+        look = which;
+        boolean l = which == LIGHT;
+        BG = l ? 0xFFF3ECDD : which == BLACK ? 0xFF000000 : 0xFF0B0E13;
+        CARD = l ? 0xFFFBF6EA : 0xFF161B22;
+        CARD2 = l ? 0xFFEDE4D1 : 0xFF1C222B;
+        LINE = l ? 0xFFDDD3BE : 0xFF232A35;
+        TX = l ? 0xFF1C222B : 0xFFF2F4F7;
+        DIM = l ? 0xFF565E6B : 0xFF9AA4B2;
+        ACC = l ? 0xFF1F5FBF : 0xFF3D8BFF;
+        FOCUS_FILL = l ? 0xFFBDD3EE : 0xFF1E2A3C;
+        SOFT_BAR = l ? 0xFFE8DFCC : 0xFF10141A;
+        LABEL = l ? 0xFF39424F : 0xFFC9D1DC;
+        DOCK_BG = l ? 0xEBFBF6EA : 0xEB161B22;
+        FOCUS_TX = l ? 0xFF0A2540 : 0xFFFFFFFF;
+        FOCUS_ICON = l ? 0xFF0A2540 : 0xFFBFD4FF;
+        CHEVRON = l ? 0xFF0A2540 : 0xFF8DB8FF;
+        MATCH = l ? 0xFF17479A : 0xFF7FB0FF;
+        HEBREW = l ? 0xFF17479A : 0xFFBFD4FF;
+        BODY = l ? 0xFF39424F : 0xFFB8C1CD;
+        BADGE = l ? 0xFFB3261E : 0xFFE5484D;
+        DOT = l ? 0xFF8A7F68 : 0xFF3A4350;
+        EDGE = l ? 0xFFDDD3BE : 0xFF2A313C;
+        TRACK = l ? 0xFFC9BC9F : 0xFF2A313C;
+        KNOB = l ? 0xFF1F5FBF : 0xFFFFFFFF;
+        GLOW = l ? 0xFFFFFAEE : 0xFF15203A;
+        GLYPH_TILE = l ? 0xFF5E6B7E : 0xFF1C222B;
+        FIRE = l ? 0xFF7D5200 : 0xFFFFB547;
+        MOON = l ? 0xFF2A5AA8 : 0xFF8DB8FF;
+    }
+
+    /** Views that keep their own colors on a focused row (an icon on its own tile). */
+    static final String KEEP = "keep";
+
+    /**
+     * Light look: every word and icon on a stop turns to the focus text color while the stop is focused. Call it
+     * once the row has all its views; a color set later by the row itself still wins.
+     */
+    static void track(View v) {
+        if (!light()) return;
+        if (v instanceof TextView) {
+            TextView t = (TextView) v;
+            t.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_selected}, {}},
+                    new int[]{FOCUS_TX, FOCUS_TX, t.getCurrentTextColor()}));
+        } else if (v instanceof ViewGroup && v.findViewWithTag("badge") == null || v.isFocusable()) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View c = g.getChildAt(i);
+                if (KEEP.equals(c.getTag())) continue;
+                track(c);
+                // A parent passes its state only to children that asked for it before they were added.
+                ViewGroup.LayoutParams lp = c.getLayoutParams();
+                c.setDuplicateParentStateEnabled(true);
+                g.removeViewAt(i);
+                g.addView(c, i, lp);
+            }
+        }
+    }
 
     /** Scale: real pixels per mock pixel (1 on a 240-wide screen, 2 in the 2x screenshots). */
     static float scale = 1f;

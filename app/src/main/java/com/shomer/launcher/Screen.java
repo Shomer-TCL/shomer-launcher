@@ -4,6 +4,9 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * One screen (or overlay sheet) on {@link HomeActivity}'s stack. The pattern is thooton's Print app
  * (Shomer-TCL/print, print/print/android/app/src/main/java/com/print/xp3/Screen.java): the view is built once
@@ -74,6 +77,30 @@ abstract class Screen {
     }
 
     void forget() { lastFocus = null; }
+
+    /** Every place in `v` that can take the focus, in order: the same list whenever the same screen is built again. */
+    static void stops(View v, List<View> out) {
+        if (v == null) return;
+        if (v.isFocusable()) out.add(v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) stops(((ViewGroup) v).getChildAt(i), out);
+    }
+
+    /** Builds the view again in the look now in use; what the screen keeps (typed text, rows, a move) stays. */
+    void rebuild(boolean top) {
+        View f = top && view != null ? view.findFocus() : null;
+        if (f == null) f = lastFocus;
+        List<View> stops = new ArrayList<>();
+        stops(view, stops);
+        int at = stops.indexOf(f);
+        lastFocus = null;
+        previousAccessibility = null;
+        view = null; // building goes as on the first open
+        view = build();
+        stops.clear();
+        stops(view, stops);
+        if (at >= 0 && at < stops.size()) lastFocus = stops.get(at);
+        if (!top) block(true);
+    }
 
     View lastFocus() { return lastFocus; }
 

@@ -1,0 +1,272 @@
+{
+ "setup": [],
+ "screens": [
+  {
+   "name": "01-home",
+   "start": "am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+   "keys": [
+    "sleep 2"
+   ]
+  },
+  {
+   "name": "02-card-focused",
+   "keys": [
+    "DPAD_UP"
+   ]
+  },
+  {
+   "name": "03-card-next-zman-turned-other-look",
+   "keys": [
+    "DPAD_RIGHT",
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "04-dock-options",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3",
+    "DPAD_DOWN",
+    "sh:input keyevent --longpress KEYCODE_DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "05-dock-options-turned-other-look",
+   "keys": [
+    "DPAD_DOWN",
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "06-rename",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3",
+    "DPAD_CENTER",
+    "sleep 1",
+    "sh:input keyevent KEYCODE_5",
+    "sh:input keyevent KEYCODE_2"
+   ]
+  },
+  {
+   "name": "07-rename-turned-other-look",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "08-dock-move",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3",
+    "sh:am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+    "sleep 1",
+    "sh:input keyevent --longpress KEYCODE_DPAD_CENTER",
+    "sleep 1",
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_RIGHT"
+   ]
+  },
+  {
+   "name": "09-dock-move-turned-other-look",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "10-apps",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3",
+    "BACK",
+    "sh:am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+    "SOFT_RIGHT",
+    "sleep 1",
+    "DPAD_RIGHT"
+   ]
+  },
+  {
+   "name": "11-apps-move",
+   "keys": [
+    "sh:input keyevent --longpress KEYCODE_DPAD_CENTER",
+    "sleep 1",
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "12-apps-move-turned-other-look",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "13-apps-search",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3",
+    "BACK",
+    "sh:am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+    "SOFT_RIGHT",
+    "sleep 1",
+    "sh:input keyevent KEYCODE_2"
+   ]
+  },
+  {
+   "name": "14-apps-no-match",
+   "keys": [
+    "sh:input keyevent KEYCODE_9",
+    "sh:input keyevent KEYCODE_9",
+    "sh:input keyevent KEYCODE_9"
+   ]
+  },
+  {
+   "name": "15-alerts",
+   "start": "am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+   "keys": [
+    "SOFT_LEFT",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "16-alerts-tile-off",
+   "keys": [
+    "DPAD_RIGHT",
+    "DPAD_RIGHT",
+    "DPAD_RIGHT"
+   ]
+  },
+  {
+   "name": "17-alerts-brightness",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_LEFT"
+   ]
+  },
+  {
+   "name": "18-alerts-row",
+   "keys": [
+    "DPAD_DOWN",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "19-alert-actions",
+   "keys": [
+    "sh:input keyevent --longpress KEYCODE_DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "20-alerts-clear-all",
+   "keys": [
+    "BACK",
+    "DPAD_UP",
+    "DPAD_UP",
+    "DPAD_UP",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "21-settings",
+   "start": "am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+   "keys": [
+    "sh:input keyevent --longpress KEYCODE_SOFT_RIGHT",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "22-settings-hidden-empty",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "23-settings-home-apps",
+   "keys": [
+    "BACK",
+    "DPAD_UP",
+    "DPAD_UP",
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "24-home-app-options",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "25-theme-follow-system",
+   "keys": [
+    "BACK",
+    "BACK",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "26-theme-picked-light",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "27-theme-picked-dark",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "28-theme-picked-black",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "29-black-home",
+   "start": "am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n com.shomer.launcher/.HomeActivity",
+   "keys": [
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "30-theme-back-to-follow",
+   "keys": [
+    "sh:input keyevent --longpress KEYCODE_SOFT_RIGHT",
+    "sleep 1",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "sleep 1",
+    "DPAD_CENTER",
+    "sleep 3"
+   ]
+  }
+ ]
+}

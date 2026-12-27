@@ -99,7 +99,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         hd.setPadding(Look.px(14), Look.px(1), Look.px(14), 0);
         hdEn = Look.text(c, "", 12, 400, Look.DIM);
         hd.addView(hdEn, new LinearLayout.LayoutParams(0, -2, 1));
-        hdHe = Look.text(c, "", 12.5f, 400, Look.PALE);
+        hdHe = Look.text(c, "", 12.5f, 400, Look.HEBREW);
         hdHe.setTextDirection(View.TEXT_DIRECTION_RTL);
         hd.addView(hdHe);
         col.addView(hd);
@@ -109,8 +109,9 @@ final class HomeScreen extends Screen implements Model.Listener {
         k.setPadding(Look.px(10), Look.px(8), Look.px(10), Look.px(8));
         Look.stop(k, Look.round(Look.DOCK_BG, 14, Look.LINE, 1), 14);
         FrameLayout ic = new FrameLayout(c);
+        ic.setTag(Look.KEEP);
         ic.setBackground(Look.round(0x24FFB040, 9));
-        cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 18, NextCard.FIRE);
+        cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 18, Look.FIRE);
         ic.addView(cardIcon, new FrameLayout.LayoutParams(-1, -1));
         k.addView(ic, new LinearLayout.LayoutParams(Look.px(30), Look.px(30)));
         LinearLayout mid = new LinearLayout(c);
@@ -141,6 +142,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         rp.setMarginStart(Look.px(9));
         k.addView(right, rp);
         cardRight = right;
+        Look.track(k);
         card = k;
         card.setOnClickListener(v -> { if (dockMove == null) openCard(); });
         card.setOnFocusChangeListener((v, f) -> {
@@ -170,7 +172,7 @@ final class HomeScreen extends Screen implements Model.Listener {
     Drawable backdrop() {
         GradientDrawable g = new GradientDrawable();
         g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        g.setColors(new int[]{0xFF15203A, Look.BG});
+        g.setColors(new int[]{Look.GLOW, Look.BG});
         g.setGradientCenter(0.5f, 0f);
         g.setGradientRadius(Look.px(240 * 0.62f * 1.2f));
         return g;
@@ -212,7 +214,7 @@ final class HomeScreen extends Screen implements Model.Listener {
             np.topMargin = Look.px(3);
             it.addView(n, np);
             it.setOnFocusChangeListener((v, f) -> {
-                n.setTextColor(f ? Look.TX : Look.DIM);
+                n.setTextColor(f ? Look.light() ? Look.FOCUS_TX : Look.TX : Look.DIM);
                 n.setTypeface(Look.face(f ? 600 : 400));
             });
             if (i == moving) {
@@ -452,6 +454,13 @@ final class HomeScreen extends Screen implements Model.Listener {
         browse = i == d.next(now()) ? -1 : i;
         paintCard(now());
         return true;
+    }
+
+    /** Shows that zman again after the screen was drawn anew. */
+    void browseTo(int i) {
+        if (day == null || i >= day.list.size()) return;
+        browse = i;
+        paintCard(now());
     }
 
     /** OK or a click on the card: the Calendar's zmanim screen, on the day the card shows. */

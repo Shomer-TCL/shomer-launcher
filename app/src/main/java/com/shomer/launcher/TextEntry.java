@@ -59,7 +59,7 @@ final class TextEntry extends Screen {
         Look.stop(f, Look.round(Look.CARD, 12, Look.LINE, 1), 12);
         box = new TextView(c);
         box.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(15) * Look.text);
-        box.setTextColor(Look.TX);
+        box.setTextColor(Look.light() ? Look.FOCUS_TX : Look.TX);
         box.setTypeface(Look.face(500));
         box.setMaxLines(5);
         f.addView(box, new LinearLayout.LayoutParams(-1, -2));

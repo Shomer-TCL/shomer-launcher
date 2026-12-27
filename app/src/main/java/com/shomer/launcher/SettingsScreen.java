@@ -18,7 +18,9 @@ import java.util.List;
 final class SettingsScreen extends Screen {
 
     static final String CLOCK_BOLD = "clockBold", THEME = "theme", SOFT_KEYS = "softKeysHidden";
-    static final String[] THEMES = {"Dark", "Black"};
+    static final String[] THEMES = {"Follow system", "Shomer Light", "Shomer Dark", "Black"};
+    /** What each of THEMES is stored as. */
+    static final int[] THEME_STORED = {Look.FOLLOW, Look.LIGHT, Look.DARK, Look.BLACK};
     static final String[] SIZES = {"Normal", "Large", "Larger"};
     static final String[] VIEWS = {"Grid 3×3", "Big 2×3", "List"};
 
@@ -50,6 +52,7 @@ final class SettingsScreen extends Screen {
     @Override
     View build() {
         Context c = app;
+        all.clear();
         all.add(new Item(0, "Home", Icon.SCHEDULE, "Clock style", new String[]{"Thin", "Bold"}, null));
         all.add(new Item(0, "Home", Icon.WB_TWILIGHT, "Home card", new String[]{"Next zman", "Off"}, null));
         all.add(new Item(0, "Home", Icon.PUSH_PIN, "Home apps", null, () -> app.open(new ListScreen.Dock())));
@@ -86,7 +89,10 @@ final class SettingsScreen extends Screen {
             case "Clock style": return p.getBool(CLOCK_BOLD, false) ? 1 : 0;
             case "Home card": return p.getInt(HomeScreen.CARD_KEY, 0) == 0 ? 0 : 1;
             case "App pages": return Math.max(0, Math.min(2, p.getInt(AppsScreen.VIEW_KEY, AppsScreen.GRID)));
-            case "Theme": return p.getInt(THEME, 0) == 1 ? 1 : 0;
+            case "Theme":
+                int stored = p.getInt(THEME, Look.FOLLOW);
+                for (int i = 0; i < THEME_STORED.length; i++) if (THEME_STORED[i] == stored) return i;
+                return 0;
             case "Text size": return Math.max(0, Math.min(2, p.getInt("textSize", 0)));
             case "Soft keys": return p.getBool(SOFT_KEYS, false) ? 1 : 0;
             default: return 0;
@@ -110,7 +116,7 @@ final class SettingsScreen extends Screen {
             case "Clock style": p.putBool(CLOCK_BOLD, v == 1); app.model.notifyChanged(); break;
             case "Home card": p.putInt(HomeScreen.CARD_KEY, v); app.model.notifyChanged(); break;
             case "App pages": p.putInt(AppsScreen.VIEW_KEY, v); break;
-            case "Theme": p.putInt(THEME, v); app.restyle(); return;
+            case "Theme": p.putInt(THEME, THEME_STORED[v]); app.restyle(); return;
             case "Text size": p.putInt("textSize", v); app.restyle(); return;
             case "Soft keys": p.putBool(SOFT_KEYS, v == 1); app.softKeysShown(v == 0); break;
         }
@@ -185,14 +191,15 @@ final class SettingsScreen extends Screen {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         lp.leftMargin = Look.px(8);
         r.addView(l, lp);
-        TextView cl = Look.icon(c, Icon.CHEVRON_LEFT, 15, Look.KEYNUM_F);
+        TextView cl = Look.icon(c, Icon.CHEVRON_LEFT, 15, Look.CHEVRON);
         TextView v = Look.text(c, "", 11.5f, 400, Look.DIM);
-        TextView cr = Look.icon(c, Icon.CHEVRON_RIGHT, 15, Look.KEYNUM_F);
+        TextView cr = Look.icon(c, Icon.CHEVRON_RIGHT, 15, Look.CHEVRON);
         r.addView(cl);
         r.addView(v);
         r.addView(cr);
+        Look.track(r);
         r.setOnFocusChangeListener((x, f) -> {
-            g.setTextColor(f ? Look.PALE : Look.DIM);
+            g.setTextColor(f ? Look.FOCUS_ICON : Look.DIM);
             paint();
         });
         r.setOnClickListener(x -> activate(RenderedRow.currentIndex(items, x, app.top() == this)));
@@ -218,7 +225,7 @@ final class SettingsScreen extends Screen {
             String displayed = shown(it);
             v.setText(displayed);
             items.get(i).setContentDescription(RenderedRow.describe(it.label, displayed));
-            v.setTextColor(f ? 0xFFFFFFFF : Look.DIM);
+            v.setTextColor(f ? Look.FOCUS_TX : Look.DIM);
             v.setTypeface(Look.face(f ? 600 : 400));
             int vis = f && it.values != null ? View.VISIBLE : View.GONE;
             chevrons.get(i)[0].setVisibility(vis);

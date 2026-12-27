@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -40,6 +41,7 @@ public class HomeActivity extends Activity {
     final List<Screen> stack = new ArrayList<>();
     FrameLayout content;
     private LinearLayout frame;
+    private TextView parentalNotice;
     private View statusSpace;
     private TextView skLeft, skCenter, skRight;
     View skBar;
@@ -77,18 +79,16 @@ public class HomeActivity extends Activity {
         Look.init(this);
         prefs = new Prefs(this);
         Look.text = prefs.textSize();
-        Look.BG = prefs.getInt(SettingsScreen.THEME, 0) == 1 ? 0xFF000000 : 0xFF0B0E13;
+        Look.use(Look.choose(prefs.getInt(SettingsScreen.THEME, Look.FOLLOW), this));
         model = new Model(this, prefs);
 
-        Window w = getWindow();
-        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-        w.setBackgroundDrawable(new ColorDrawable(Look.BG));
+        paintWindow();
 
         frame = new LinearLayout(this);
         frame.setOrientation(LinearLayout.VERTICAL);
         statusSpace = new View(this);
         frame.addView(statusSpace, new LinearLayout.LayoutParams(-1, Look.px(20)));
-        android.widget.TextView parentalNotice = Look.text(this, "Parental controls unavailable · reopen to retry", 10, 500, Look.TX);
+        parentalNotice = Look.text(this, "Parental controls unavailable · reopen to retry", 10, 500, Look.TX);
         parentalNotice.setGravity(android.view.Gravity.CENTER);
         parentalNotice.setPadding(Look.px(4), Look.px(2), Look.px(4), Look.px(2));
         parentalNotice.setVisibility(model.parental.unavailableState() ? View.VISIBLE : View.GONE);
@@ -135,6 +135,47 @@ public class HomeActivity extends Activity {
             reopenIndex = ((SettingsScreen) t).index;
         }
         recreate();
+    }
+
+    /** The page color, and the status bar's icons dark on the light look. */
+    private void paintWindow() {
+        Window w = getWindow();
+        int bars = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        if (Look.light()) bars |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        w.getDecorView().setSystemUiVisibility(bars);
+        w.setBackgroundDrawable(new ColorDrawable(Look.BG));
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        if (model == null || stack.isEmpty()) return;   // see openedAsAnApp
+        int look = Look.choose(prefs.getInt(SettingsScreen.THEME, Look.FOLLOW), this);
+        if (look != Look.look) recolor(look);
+    }
+
+    /**
+     * The phone went light or dark while Home is up: every open screen is built again in the new look, where it
+     * was. The screens themselves (typed text, an app being moved, an open sheet) stay.
+     */
+    private void recolor(int look) {
+        Look.use(look);
+        releases.clear();
+        Screen top = top();
+        int browse = top instanceof HomeScreen ? ((HomeScreen) top).browse : -1;
+        for (Screen s : stack) s.rebuild(s == top);
+        paintWindow();
+        parentalNotice.setTextColor(Look.TX);
+        int at = frame.indexOfChild(skBar), shown = skBar.getVisibility();
+        ViewGroup.LayoutParams lp = skBar.getLayoutParams();
+        frame.removeView(skBar);
+        frame.addView(skBar = softBar(), at, lp);
+        skBar.setVisibility(shown);
+        attach();
+        View f = top.lastFocus();
+        Screen.focus(f != null ? f : top.first());
+        if (browse >= 0) ((HomeScreen) top).browseTo(browse);
+        refreshKeys();
     }
 
     void softKeysShown(boolean on) {
@@ -330,6 +371,18 @@ public class HomeActivity extends Activity {
 
     private void show(Screen s, View focus, boolean restore) {
         releases.clear(); // opening and closing a sheet still interrupts a held key
+        attach();
+        s.shown();
+        // shown() may rebuild the rows: a remembered row that is gone gives way to what the screen keeps now
+        // A full screen detaches the one underneath it. Restore only after reattaching.
+        if (restore || (focus != null && !focus.isAttachedToWindow())) focus = s.restore();
+        View target = focus != null ? focus : s.first();
+        Screen.focus(target);
+        refreshKeys();
+    }
+
+    /** Puts the screens that can be seen into the window. */
+    private void attach() {
         content.removeAllViews();
         // An overlay keeps every screen below it down to the last full screen visible (dimmed by itself).
         int from = stack.size() - 1;
@@ -341,13 +394,6 @@ public class HomeActivity extends Activity {
         }
         Screen b = base();
         frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
-        s.shown();
-        // shown() may rebuild the rows: a remembered row that is gone gives way to what the screen keeps now
-        // A full screen detaches the one underneath it. Restore only after reattaching.
-        if (restore || (focus != null && !focus.isAttachedToWindow())) focus = s.restore();
-        View target = focus != null ? focus : s.first();
-        Screen.focus(target);
-        refreshKeys();
     }
 
     // ---- soft-key bar ----

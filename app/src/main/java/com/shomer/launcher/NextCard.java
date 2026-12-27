@@ -4,8 +4,6 @@ package com.shomer.launcher;
 final class NextCard {
     private NextCard() {}
 
-    static final int FIRE = 0xFFFFB547, SUN = 0xFFFFB547, MOON = 0xFF8DB8FF;
-
     /** Candle lighting a flame; nightfall, Shabbos/fast ends and midnight a moon; the day's zmanim the sun. */
     static char glyph(String key) {
         if ("candles".equals(key)) return Icon.LOCAL_FIRE_DEPARTMENT;
@@ -13,8 +11,8 @@ final class NextCard {
     }
 
     static int color(String key) {
-        if ("candles".equals(key)) return FIRE;
-        return night(key) ? MOON : SUN;
+        if ("candles".equals(key)) return Look.FIRE;
+        return night(key) ? Look.MOON : Look.FIRE;
     }
 
     private static boolean night(String key) {
