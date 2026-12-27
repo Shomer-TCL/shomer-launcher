@@ -1,10 +1,10 @@
 package com.shomer.launcher;
 
 /**
- * D-pad movement over app pages, pure and unit-tested. Rules: Left/Right walk a row and flow onto the
- * previous/next page at the row's edge (same row; after the last page comes the first); Up/Down walk a
- * column and wrap within the page; a move onto an empty slot of a short last page lands on the page's last
- * app. Every app is reachable and no key ever leaves the grid without a focused app.
+ * D-pad movement over app pages, pure and unit-tested. Right walks the first row, then the second, then the
+ * third, then the next page; Down does the same by columns. Left and Up walk the same ways backwards, so every
+ * app is passed exactly once in either order, also on a short last page. After the very last app comes the first;
+ * before the very first there is nothing: Left and Up stay on it (AppsScreen makes a fresh Left there go home).
  */
 final class GridNav {
     private GridNav() {}
@@ -23,46 +23,28 @@ final class GridNav {
     static int move(int index, int count, int cols, int perPage, int dir) {
         if (count <= 0) return -1;
         if (index < 0 || index >= count) return 0;
+        // The apps lie in rows, so walking by rows is walking the list itself.
+        if (dir == RIGHT) return (index + 1) % count;
+        if (dir == LEFT) return Math.max(0, index - 1);
+        if (dir != DOWN && dir != UP) return index;
         int pages = pages(count, perPage);
         int page = index / perPage, slot = index % perPage;
-        int row = slot / cols, col = slot % cols;
+        int col = slot % cols;
         int n = onPage(count, perPage, page);
-        int rows = (n + cols - 1) / cols;
-        switch (dir) {
-            case RIGHT: {
-                if (col < cols - 1 && slot + 1 < n) return index + 1;
-                int p = (page + 1) % pages;
-                return at(count, cols, perPage, p, row, 0);
-            }
-            case LEFT: {
-                if (col > 0) return index - 1;
-                int p = (page - 1 + pages) % pages;
-                return at(count, cols, perPage, p, row, cols - 1);
-            }
-            case DOWN: {
-                if (rows <= 1) return index;
-                if (row + 1 < rows) {
-                    int s = (row + 1) * cols + col;
-                    return page * perPage + Math.min(s, n - 1);
-                }
-                return page * perPage + col; // wrap to the top of the column
-            }
-            case UP: {
-                if (rows <= 1) return index;
-                if (row > 0) return index - cols;
-                int lastRow = rows - 1;
-                int s = lastRow * cols + col;
-                return page * perPage + Math.min(s, n - 1);
-            }
-            default:
-                return index;
+        if (dir == DOWN) {
+            if (slot + cols < n) return index + cols;
+            if (col + 1 < Math.min(cols, n)) return page * perPage + col + 1; // the top of the next column
+            return (page + 1) % pages * perPage;
         }
+        if (slot >= cols) return index - cols;
+        if (col > 0) return page * perPage + bottom(n, cols, col - 1);
+        if (page == 0) return index;
+        int before = onPage(count, perPage, page - 1);
+        return (page - 1) * perPage + bottom(before, cols, Math.min(cols, before) - 1);
     }
 
-    /** The app at (row, col) of `page`, or the nearest one before it on that page. */
-    static int at(int count, int cols, int perPage, int page, int row, int col) {
-        int n = onPage(count, perPage, page);
-        int s = Math.min(row * cols + col, n - 1);
-        return page * perPage + Math.max(0, s);
+    /** The lowest slot of column `col` on a page of `n` apps. */
+    private static int bottom(int n, int cols, int col) {
+        return col + (n - 1 - col) / cols * cols;
     }
 }

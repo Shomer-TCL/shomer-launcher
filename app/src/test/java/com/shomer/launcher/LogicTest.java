@@ -38,13 +38,46 @@ public class LogicTest {
     }
 
     @Test
-    public void gridRightWalksARowThenFlowsToTheNextPage() {
-        assertEquals(1, GridNav.move(0, 20, 3, 9, GridNav.RIGHT));
-        assertEquals(9, GridNav.move(2, 20, 3, 9, GridNav.RIGHT));
-        assertEquals(2, GridNav.move(9, 20, 3, 9, GridNav.LEFT));
-        assertEquals(18, GridNav.move(2 + 9, 20, 3, 9, GridNav.RIGHT)); // page 2 row 0 -> page 3 (2 apps)
-        assertEquals(0, GridNav.move(19, 20, 3, 9, GridNav.RIGHT));     // last page wraps to the first
-        assertEquals(6, GridNav.move(0, 20, 3, 9, GridNav.UP));         // up wraps within the page
+    public void gridRightWalksTheRowsThenTheNextPage() {
+        int at = 0;
+        for (int i = 1; i < 20; i++) assertEquals(i, at = GridNav.move(at, 20, 3, 9, GridNav.RIGHT));
+        assertEquals(0, GridNav.move(at, 20, 3, 9, GridNav.RIGHT)); // after the very last comes the first
+        for (int i = 18; i >= 0; i--) assertEquals(i, at = GridNav.move(at, 20, 3, 9, GridNav.LEFT));
+        assertEquals(0, GridNav.move(0, 20, 3, 9, GridNav.LEFT));   // never round to the last
+    }
+
+    @Test
+    public void gridDownWalksTheColumnsThenTheNextPage() {
+        // 13 apps: a full page, then a short one of a row of three and one more.
+        int[] order = {0, 3, 6, 1, 4, 7, 2, 5, 8, 9, 12, 10, 11};
+        assertWalk(order, 13, 3, 9);
+        // The big grid, 2 across and 6 on a page, with a last page of three.
+        assertWalk(new int[]{0, 2, 4, 1, 3, 5, 6, 8, 7}, 9, 2, 6);
+        assertEquals(0, GridNav.move(0, 13, 3, 9, GridNav.UP));     // nothing before the very first
+    }
+
+    private static void assertWalk(int[] order, int count, int cols, int perPage) {
+        for (int i = 0; i < order.length; i++) {
+            assertEquals(order[(i + 1) % order.length], GridNav.move(order[i], count, cols, perPage, GridNav.DOWN));
+            if (i > 0) assertEquals(order[i - 1], GridNav.move(order[i], count, cols, perPage, GridNav.UP));
+        }
+    }
+
+    @Test
+    public void gridWalksPassEveryAppOnceBothWays() {
+        for (int[] g : new int[][]{{3, 9}, {2, 6}})
+            for (int count = 1; count <= 40; count++)
+                for (int[] d : new int[][]{{GridNav.RIGHT, GridNav.LEFT}, {GridNav.DOWN, GridNav.UP}}) {
+                    Set<Integer> seen = new HashSet<>();
+                    int at = 0;
+                    while (seen.add(at)) {
+                        int next = GridNav.move(at, count, g[0], g[1], d[0]);
+                        if (next != 0) assertEquals(at, GridNav.move(next, count, g[0], g[1], d[1]));
+                        at = next;
+                    }
+                    assertEquals(0, at);
+                    assertEquals("count " + count, count, seen.size());
+                }
     }
 
     @Test

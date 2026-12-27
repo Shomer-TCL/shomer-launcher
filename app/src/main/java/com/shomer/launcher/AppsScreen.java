@@ -19,9 +19,10 @@ import java.util.List;
 
 /**
  * All apps (mockups 2 and 3), in the layout the person picked in Settings ("appsView"): a 3×3 grid, a big
- * 2×3 grid, or a list with a keypad (T9) filter. D-pad: in a grid all four directions walk the tiles and
- * flow onto the next/previous page at the row's edge (GridNav); in the list Up/Down walk the rows across
- * pages and Left/Right turn the page. Every app is reachable; the focus is always on an app (or, when a
+ * 2×3 grid, or a list with a keypad (T9) filter. D-pad: in a grid Right/Left walk the tiles row by row and
+ * Down/Up column by column, on over the pages (GridNav); in the list Up/Down walk the rows across pages and
+ * Left/Right turn the page. Left on the grid's very first app, or on the list's first page, goes back to Home:
+ * a fresh press only, so holding Left stops there. Every app is reachable; the focus is always on an app (or, when a
  * filter matches nothing, on the filter bar). In a grid, keys 2-9 start the keypad search: the list opens
  * with that letter typed, and Back past the last letter goes back to the grid. Hold OK opens the app's options.
  * No hint lines (owner, Dec 4): only the soft-key labels say what keys do.
@@ -425,22 +426,25 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     boolean move(int code, KeyEvent e) {
         if (shown.isEmpty()) return true;
-        if (mode == LIST) {
-            switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP: go((index - 1 + shown.size()) % shown.size()); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: go((index + 1) % shown.size()); return true;
-                case KeyEvent.KEYCODE_DPAD_LEFT: turn(-1); return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: turn(1); return true;
-                default: return false;
-            }
-        }
         int dir;
+        // In a right-to-left language the page is drawn mirrored: the first app is at the right.
+        boolean mirrored = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: dir = GridNav.UP; break;
             case KeyEvent.KEYCODE_DPAD_DOWN: dir = GridNav.DOWN; break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: dir = GridNav.LEFT; break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: dir = GridNav.RIGHT; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: dir = mirrored ? GridNav.RIGHT : GridNav.LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: dir = mirrored ? GridNav.LEFT : GridNav.RIGHT; break;
             default: return false;
+        }
+        if (dir == GridNav.LEFT && (mode == LIST ? page == 0 : index == 0)) {
+            if (!moving() && e.getRepeatCount() == 0) app.home();
+            return true;
+        }
+        if (mode == LIST) {
+            if (dir == GridNav.UP) go((index - 1 + shown.size()) % shown.size());
+            else if (dir == GridNav.DOWN) go((index + 1) % shown.size());
+            else turn(dir == GridNav.LEFT ? -1 : 1);
+            return true;
         }
         int to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
         if (moving()) moveTo(to); else go(to);

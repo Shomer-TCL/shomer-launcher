@@ -69,6 +69,9 @@ public class AppsTest {
         reached.add(s.index);
         for (int i = 0; i < s.shown.size(); i++) {
             for (int d : DIRS) {
+                if (d == KeyEvent.KEYCODE_DPAD_LEFT && (s.mode == AppsScreen.LIST ? i < s.perPage() : i == 0)) {
+                    continue; // goes home: leftOnTheFirst... below
+                }
                 s.go(i);
                 Fixture.idle();
                 assertFocusOnIndex(s);
@@ -148,9 +151,11 @@ public class AppsTest {
     @Test
     public void grid_rightFlowsOntoNextPage_softKeysTurnPages() {
         AppsScreen s = open(AppsScreen.GRID);
-        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
-        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals(2, s.index);
+        for (int i = 1; i <= 8; i++) {
+            Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertEquals(i, s.index);
+            assertEquals(0, s.page);
+        }
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(1, s.page);
         assertEquals(9, s.index);
@@ -168,6 +173,85 @@ public class AppsTest {
         Fixture.key(a, KeyEvent.KEYCODE_SOFT_LEFT); // page 1: Home
         assertTrue(a.top() instanceof HomeScreen);
         assertEquals(0, a.focusRescues);
+    }
+
+    private void repeat(int code) {
+        a.dispatchKeyEvent(new KeyEvent(0, 1, KeyEvent.ACTION_DOWN, code, 1));
+        Fixture.idle();
+    }
+
+    @Test
+    public void grid_downWalksTheColumns_upWalksBack() {
+        AppsScreen s = open(AppsScreen.GRID);
+        for (int want : new int[]{3, 6, 1, 4, 7, 2, 5, 8, 9}) {
+            Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
+            assertEquals(want, s.index);
+        }
+        assertEquals(1, s.page);
+        for (int want : new int[]{8, 5, 2, 7, 4, 1, 6, 3, 0, 0}) {
+            Fixture.key(a, KeyEvent.KEYCODE_DPAD_UP);
+            assertEquals(want, s.index);
+        }
+        assertFocusOnIndex(s);
+    }
+
+    @Test
+    public void leftOnTheFirstAppGoesHome_aHeldLeftStopsThere() {
+        for (int mode : new int[]{AppsScreen.GRID, AppsScreen.BIG}) {
+            AppsScreen s = open(mode);
+            Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+            for (int i = 0; i < 4; i++) repeat(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertSame(s, a.top());
+            assertEquals(0, s.index);
+            Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+            assertTrue(a.top() instanceof HomeScreen);
+            assertEquals(0, a.focusRescues);
+        }
+    }
+
+    @Test
+    public void list_leftTurnsBack_andOnTheFirstPageGoesHome() {
+        AppsScreen s = open(AppsScreen.LIST);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(1, s.page);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(1, s.index);
+        repeat(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(s, a.top());
+        assertEquals(1, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue(a.top() instanceof HomeScreen);
+    }
+
+    @Test
+    public void leftOnTheFirstSlotKeepsTheMove() {
+        AppsScreen s = open(AppsScreen.GRID);
+        String moved = s.shown.get(0).key;
+        s.startMove();
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(s, a.top());
+        assertTrue(s.moving());
+        assertEquals(0, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(1, s.index);
+        assertEquals(moved, s.shown.get(1).key);
+    }
+
+    @Test
+    @Config(qualifiers = "+iw-ldrtl")
+    public void rightToLeft_theKeysFollowTheMirroredPage() {
+        AppsScreen s = open(AppsScreen.GRID);
+        AppsTest.settle();
+        assertEquals(View.LAYOUT_DIRECTION_RTL, s.view.getLayoutDirection());
+        assertTrue(s.items.get(0).getLeft() > s.items.get(1).getLeft());
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(1, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(0, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(a.top() instanceof HomeScreen);
     }
 
     @Test
