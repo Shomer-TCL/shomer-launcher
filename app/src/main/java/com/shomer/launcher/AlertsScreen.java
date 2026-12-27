@@ -301,7 +301,7 @@ final class AlertsScreen extends Screen {
         };
     }
 
-    /** The focused tile's ring; in the light look a switched-on (blue) tile keeps a cream gap inside its blue ring. */
+    /** The focused tile's ring; in the light look a switched-on (blue) tile keeps a light gap inside its blue ring. */
     private static Drawable focusedTile(boolean on) {
         if (!Look.light()) return Look.round(on ? Look.ACC : Look.FOCUS_FILL, 12, 0xFF9CC2FF, 2);
         if (!on) return Look.round(Look.FOCUS_FILL, 12, Look.ACC, 2);
