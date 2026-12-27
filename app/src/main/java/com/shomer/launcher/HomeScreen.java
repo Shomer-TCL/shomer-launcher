@@ -110,7 +110,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         Look.stop(k, Look.round(Look.DOCK_BG, 14, Look.LINE, 1), 14);
         FrameLayout ic = new FrameLayout(c);
         ic.setTag(Look.KEEP);
-        ic.setBackground(Look.round(0x24FFB040, 9));
+        ic.setBackground(Look.round(Look.light() ? Look.CARD2 : 0x24FFB040, 9));
         cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 18, Look.FIRE);
         ic.addView(cardIcon, new FrameLayout.LayoutParams(-1, -1));
         k.addView(ic, new LinearLayout.LayoutParams(Look.px(30), Look.px(30)));
