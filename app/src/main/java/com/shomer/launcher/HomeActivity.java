@@ -49,6 +49,16 @@ public class HomeActivity extends Activity {
     int focusRescues;
     Model model;
     Prefs prefs;
+    private int externalRevision;
+    private HomeWallpaper wallpaper = HomeWallpaper.original();
+    private Boolean wallpaperLight;
+    private final java.util.concurrent.ExecutorService wallpaperWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.os.Handler wallpaperMain = new android.os.Handler(android.os.Looper.getMainLooper());
+    private int wallpaperGeneration;
+    private boolean wallpaperLoading, wallpaperPending, wallpaperObserved, wallpaperClosed;
+    private final android.database.ContentObserver wallpaperObserver = new android.database.ContentObserver(wallpaperMain) {
+        @Override public void onChange(boolean self) { refreshWallpaper(); }
+    };
 
     private final KeyReleases releases = new KeyReleases();
     private boolean bluetoothReceiverRegistered;
@@ -81,6 +91,8 @@ public class HomeActivity extends Activity {
         Look.text = prefs.textSize();
         Look.use(Look.choose(prefs.getInt(SettingsScreen.THEME, Look.FOLLOW), this));
         model = new Model(this, prefs);
+        HomeSettingsProvider.attach(model);
+        externalRevision = prefs.getInt(HomeSettingsProvider.REV, 0);
 
         paintWindow();
 
@@ -122,6 +134,8 @@ public class HomeActivity extends Activity {
             open(st);
         }
         model.start();
+        try { getContentResolver().registerContentObserver(HomeWallpaper.URI, false, wallpaperObserver); wallpaperObserved = true; } catch (RuntimeException ignored) {}
+        refreshWallpaper();
     }
 
     /** Settings page/row to open again after a restyle (theme, text size, reset). */
@@ -152,6 +166,7 @@ public class HomeActivity extends Activity {
         if (model == null || stack.isEmpty()) return;   // see openedAsAnApp
         int look = Look.choose(prefs.getInt(SettingsScreen.THEME, Look.FOLLOW), this);
         if (look != Look.look) recolor(look);
+        refreshWallpaper();
     }
 
     /**
@@ -202,6 +217,10 @@ public class HomeActivity extends Activity {
             super.onDestroy();
             return;
         }
+        wallpaperClosed = true; wallpaperGeneration++;
+        if (wallpaperObserved) try { getContentResolver().unregisterContentObserver(wallpaperObserver); } catch (RuntimeException ignored) {}
+        wallpaperWorker.shutdownNow();
+        HomeSettingsProvider.detach(model);
         model.stop();
         for (int i = stack.size() - 1; i >= 0; i--) stack.get(i).closed();
         super.onDestroy();
@@ -278,7 +297,10 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (model == null) return;
+        if (externalRevision != prefs.getInt(HomeSettingsProvider.REV, 0)) { recreate(); return; }
         model.homeShown();
+        refreshWallpaper();
         if (resumeScreen) {
             resumeScreen = false;
             Screen screen = top();
@@ -392,8 +414,43 @@ public class HomeActivity extends Activity {
             if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
             content.addView(v, new FrameLayout.LayoutParams(-1, -1));
         }
+        paintBackdrop();
+    }
+
+    private void paintBackdrop() {
+        if (frame == null || stack.isEmpty()) return;
         Screen b = base();
-        frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
+        // Only Home and Apps gain a picture. Keep status bar and softkeys on their theme surface.
+        if ((b instanceof HomeScreen || b instanceof AppsScreen) && wallpaper.custom()) {
+            frame.setBackground(wallpaper.drawable(Look.light()));
+            statusSpace.setBackgroundColor(Look.BG);
+        } else {
+            frame.setBackground(b instanceof HomeScreen ? ((HomeScreen) b).backdrop() : null);
+            statusSpace.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        }
+    }
+
+    private void refreshWallpaper() {
+        if (wallpaperClosed || model == null) return;
+        wallpaperGeneration++;
+        if (wallpaperLight != null && wallpaperLight != Look.light()) { wallpaper = HomeWallpaper.original(); paintBackdrop(); }
+        if (wallpaperLoading) { wallpaperPending = true; return; }
+        wallpaperLoading = true;
+        wallpaperMain.postDelayed(() -> {
+            if (!wallpaperClosed && wallpaperLoading) { wallpaper=HomeWallpaper.original(); paintBackdrop(); }
+        }, 5_000);
+        final int generation = wallpaperGeneration;
+        final boolean light = Look.light();
+        final Context app = getApplicationContext();
+        wallpaperWorker.execute(() -> {
+            HomeWallpaper next = HomeWallpaper.read(app, light);
+            wallpaperMain.post(() -> {
+                wallpaperLoading = false;
+                if (wallpaperClosed) return;
+                if (generation == wallpaperGeneration && light == Look.light()) { wallpaper=next; wallpaperLight=light; paintBackdrop(); }
+                if (wallpaperPending) { wallpaperPending=false; refreshWallpaper(); }
+            });
+        });
     }
 
     // ---- soft-key bar ----

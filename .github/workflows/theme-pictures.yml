@@ -44,9 +44,10 @@ jobs:
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-*
             ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.7-agp8.5.2-theme-pictures-pictures-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**', '.github/workflows/theme-pictures.yml') }}
+          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.7-agp8.5.2-theme-pictures-pictures-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**') }}
           restore-keys: |
             shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.7-agp8.5.2-theme-pictures-pictures-
+            shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.7-agp8.5.2-
       - name: Restore checksum-pinned Gradle distribution
         id: gradle_distribution
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -63,14 +64,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle-8.7-bin.zip" -d "$RUNNER_TEMP"
           python3 .github/scripts/maven-retry.py "$RUNNER_TEMP/gradle-8.7/bin/gradle" --no-daemon ${{ inputs.what != 'theme' && ':app:testDebugUnitTest' || '' }} :app:assembleDebug :fakecalendar:assembleDebug
       - name: Save checksum-verified Gradle distribution
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gradle_distribution.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.gradle_distribution.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/gradle-8.7-bin.zip
           key: ${{ steps.gradle_distribution.outputs.cache-primary-key }}
 
       - name: Save dependency cache from trusted successful build
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.shomer_dependencies.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |

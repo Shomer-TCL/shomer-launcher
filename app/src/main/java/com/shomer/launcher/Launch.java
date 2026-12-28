@@ -99,6 +99,14 @@ final class Launch {
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.CONTACTS), "Shomer Contacts");
     }
 
+    static boolean homeSettings(Activity a) {
+        try {
+            if (a.getPackageManager().checkSignatures(a.getPackageName(), AppRules.SETTINGS) != android.content.pm.PackageManager.SIGNATURE_MATCH
+                    || a.getPackageManager().checkPermission(HomeSettingsProvider.PERMISSION,AppRules.SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+            return startCompanion(a, new Intent("com.shomer.settings.HOME_SETTINGS"), AppRules.SETTINGS);
+        } catch (RuntimeException e) { return false; }
+    }
+
     static boolean settings(Activity a) {
         return openedOrUnavailable(a, openPackage(a, AppRules.SETTINGS), "Shomer Settings");
     }

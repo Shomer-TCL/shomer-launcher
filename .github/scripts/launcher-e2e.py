@@ -483,10 +483,22 @@ def parental_consumer():
 
 
 def main():
+    assert adb("shell", "getprop", "ro.kernel.qemu") == "1", "Disposable emulator only"
+    part = os.environ.get("PART", "all")
+    assert part in ("all", "home-calendar", "dnd", "parental", "wifi"), part
     add_drawer_fixture()
     install("app/build/outputs/apk/debug", PACKAGE)
     start_home()
     wait_text("Alerts")  # The Home soft key caption, not a listener operation.
+    if part == "dnd":
+        dnd_box()
+        return
+    if part == "parental":
+        parental_consumer()
+        return
+    if part == "wifi":
+        wifi_box()
+        return
     card_without_calendar()
     key("KEYCODE_SOFT_RIGHT")
     before = eventually("Apps drawer and fixture aliases", tree, drawer)
@@ -505,6 +517,8 @@ def main():
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
     card_in_the_zmanim_language()
+    if part == "home-calendar":
+        return
     dnd_box()
     parental_consumer()
     wifi_box()

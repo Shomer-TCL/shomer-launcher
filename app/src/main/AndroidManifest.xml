@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <permission android:name="com.shomer.launcher.permission.HOME_SETTINGS" android:protectionLevel="signature" />
+    <uses-permission android:name="com.shomer.settings.permission.WALLPAPER_V2" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -22,6 +24,7 @@
             <action android:name="android.intent.action.MAIN" />
         </intent>
         <package android:name="com.shomer.calendar" />
+        <package android:name="com.shomer.settings" />
     </queries>
 
     <application
@@ -50,6 +53,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <provider android:name=".HomeSettingsProvider" android:authorities="com.shomer.launcher.home.v2" android:exported="true" android:readPermission="com.shomer.launcher.permission.HOME_SETTINGS" android:writePermission="com.shomer.launcher.permission.HOME_SETTINGS" android:grantUriPermissions="false" />
 
         <service
             android:name=".NotifListener"
