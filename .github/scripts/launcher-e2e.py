@@ -549,6 +549,40 @@ def synthetic_badges():
         adb("shell", "cmd", "notification", "disallow_listener", listener)
 
 
+def app_actions():
+    # A harmless Settings receiver with the same exported app-info contract and candidate capability.
+    # The actual Settings confirmation UI is separately tested on its exact candidate.
+    install_fixture("""<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        package="com.shomer.settings" android:versionCode="15">
+        <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+        <application android:label="App info fixture" android:hasCode="false" android:allowBackup="false">
+          <activity android:name="android.app.Activity" android:exported="true">
+            <intent-filter><action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <data android:scheme="package" />
+            </intent-filter>
+          </activity>
+        </application>
+    </manifest>""")
+    key("KEYCODE_SOFT_RIGHT")
+    eventually("drawer app fixture", tree, drawer)
+    adb("shell", "input", "keyevent", "--longpress", "KEYCODE_DPAD_CENTER")
+    wait_text("Uninstall")
+    wait_text("Disable")
+    wait_text("App info")
+    for _ in range(10):
+        if focused_label(tree()) == "App info": break
+        key("KEYCODE_DPAD_DOWN")
+    else: raise AssertionError("App info option not D-pad reachable")
+    key("KEYCODE_DPAD_CENTER")
+    active("com.shomer.settings/android.app.Activity")
+    key("KEYCODE_BACK")
+    active(ENTRY)
+    eventually("drawer after app info", tree, drawer)
+    key("KEYCODE_BACK")
+    print("App icon long press includes eligible management choices, App info opens explicit Settings fixture.")
+
+
 def main():
     assert adb("shell", "getprop", "ro.kernel.qemu") == "1", "Disposable emulator only"
     part = os.environ.get("PART", "all")
@@ -623,6 +657,9 @@ def main():
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
     card_in_the_zmanim_language()
+    if part == "home-calendar":
+        start_home()
+        app_actions()
     if part == "home-calendar":
         return
     dnd_box()
