@@ -21,7 +21,7 @@ import java.util.List;
  * All apps (mockups 2 and 3), in the layout the person picked in Settings ("appsView"): a 3×3 grid, a big
  * 2×3 grid, or a list with a keypad (T9) filter. D-pad: in a grid Right/Left walk the tiles row by row and
  * Down/Up column by column, on over the pages (GridNav); in the list Up/Down walk the rows across pages and
- * Left/Right turn the page. Left on the grid's very first app, or on the list's first page, goes back to Home:
+ * Left/Right turn the page. Left on the very first app goes back to Home:
  * a fresh press only, so holding Left stops there. Optional Loop to Home also exits at the Up/Right/Down boundaries. Every app is reachable; the focus is always on an app (or, when a
  * filter matches nothing, on the filter bar). In a grid, keys 2-9 start the keypad search: the list opens
  * with that letter typed, and Back past the last letter goes back to the grid. Hold OK opens the app's options.
@@ -454,7 +454,7 @@ final class AppsScreen extends Screen implements Model.Listener {
             }
         } else to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
         if (to == index) {
-            boolean goHome = dir == GridNav.LEFT && (mode == LIST ? page == 0 : index == 0)
+            boolean goHome = dir == GridNav.LEFT && index == 0
                     || loop && ((dir == GridNav.UP && index == 0)
                             || dir == GridNav.RIGHT && (mode != LIST || index == shown.size() - 1)
                             || dir == GridNav.DOWN);

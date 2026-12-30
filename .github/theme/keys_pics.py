@@ -114,13 +114,13 @@ def walk(view, COLS, PER):
 
 
 walk("grid", 3, 9)
-key("POUND", 1.5); pic("list")              # the list: Left turns back, on its first page it goes home
+key("POUND", 1.5); pic("list")              # the list: Left turns back, on the first app it goes home
 key("DPAD_RIGHT", 1); now = look()
 check("list: Right is page 2", now[0].startswith("List · 2 of"), now[:2])
 key("DPAD_LEFT", 1); now = look()
 check("list: Left from page 2 is page 1", now[0].startswith("List · 1 of"), now[:2])
 key("DPAD_LEFT", 1.5); now = look()
-check("list: Left on page 1 goes home", not in_apps(now), now[1])
+check("list: Left on first app goes home", not in_apps(now), now[1])
 
 sh("am force-stop com.shomer.launcher")       # the big grid, as Home settings stores it
 sh("""run-as com.shomer.launcher sh -c 'sed -i -e "/appsView/d" -e "s#</map>#<int name=\\"appsView\\" value=\\"1\\" /></map>#" shared_prefs/home.xml'""")

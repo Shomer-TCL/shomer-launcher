@@ -69,7 +69,7 @@ public class AppsTest {
         reached.add(s.index);
         for (int i = 0; i < s.shown.size(); i++) {
             for (int d : DIRS) {
-                if (d == KeyEvent.KEYCODE_DPAD_LEFT && (s.mode == AppsScreen.LIST ? i < s.perPage() : i == 0)) {
+                if (d == KeyEvent.KEYCODE_DPAD_LEFT && i == 0) {
                     continue; // goes home: leftOnTheFirst... below
                 }
                 s.go(i);
@@ -246,7 +246,7 @@ public class AppsTest {
     }
 
     @Test
-    public void list_leftTurnsBack_andOnTheFirstPageGoesHome() {
+    public void list_leftTurnsBack_andOnlyFirstAppGoesHome() {
         AppsScreen s = open(AppsScreen.LIST);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -256,6 +256,11 @@ public class AppsTest {
         repeat(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(s, a.top());
         assertEquals(1, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(s, a.top()); // first page, second row: do not leave
+        assertEquals(1, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(0, s.index);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
         assertTrue(a.top() instanceof HomeScreen);
     }
