@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Apps grid's key order, Left to Home, and Battery saver, on a running 240x320 Android 11 emulator with setup.py done."""
+"""The Apps grid's key order, explicit Home softkey, and Battery saver, on a running 240x320 Android 11 emulator with setup.py done."""
 import re
 import subprocess
 import sys
@@ -64,26 +64,34 @@ def walk(view, COLS, PER):
     home(); key("SOFT_RIGHT", 2)
     first = look()
     check(view + ": Apps opened", in_apps(first), first[:2])
+    # Reopening remembers the selection: explicitly move to the start before walking.
+    for _ in range(60):
+        key("DPAD_LEFT", .03)
+    first = look()
     apps = [first[:2]]
-    while len(apps) < 60:                       # Right, until it comes round to the first
+    while len(apps) < 60:                       # Right, until the bounded last app
         if len(apps) in (COLS, COLS + 1, PER, PER + 1):
             pic(view + f"-right-{len(apps) - 1}")
         key("DPAD_RIGHT"); now = look()[:2]
-        if now == apps[0]:
+        if now == apps[-1]:
             break
         apps.append(now)
-    pic(view + "-right-past-the-last-is-the-first")
+    pic(view + "-right-stops-on-the-last")
     n = len(apps)
     print(n, "apps by Right:", apps)
     check(view + ": more than two pages, the last one short", n > 2 * PER and n % PER, n)
-    check(view + ": Right passes each app once and comes round", len(set(apps)) == n and n < 60)
+    check(view + ": Right passes each app once and stops", len(set(apps)) == n and n < 60)
     check(view + ": Right fills each page before the next", [a[0].split()[0] for a in apps if a[0]] == [str(i // PER + 1) for i in range(n)])
+    for _ in range(n - 1):
+        key("DPAD_LEFT", .03)
     want = columns(n, COLS, PER)
-    for step, i in enumerate(want[1:] + [0], 1):   # Down: by columns, on over the pages, round to the first
+    for step, i in enumerate(want[1:] + [want[-1]], 1):   # Down walks columns, stops on last
         key("DPAD_DOWN"); now = look()[:2]
         if step in (1, PER // COLS, PER - 1, PER):
             pic(view + f"-down-{step}")
         check(view + f": Down {step} is app {i}", now == apps[i], now)
+    for _ in range(n - 1):
+        key("DPAD_UP", .03)
     key("DPAD_UP"); now = look()[:2]
     check(view + ": Up on the very first app does nothing", now == apps[0], now)
     for i in range(n - 1):                      # Right to the last app, then all the way back
@@ -99,7 +107,9 @@ def walk(view, COLS, PER):
     now = look()
     check(view + ": a held Left stops on the first app", in_apps(now) and now[:2] == apps[0], now[:2]); pic(view + "-held-left-stops-on-first")
     key("DPAD_LEFT", 1.5); now = look()
-    check(view + ": a fresh Left goes home", not in_apps(now), now[1]); pic(view + "-left-went-home")
+    check(view + ": a fresh Left stays in Apps", in_apps(now) and now[:2] == apps[0], now[:2])
+    key("SOFT_LEFT"); now = look()
+    check(view + ": explicit Home softkey", not in_apps(now), now[1]); pic(view + "-softkey-went-home")
 
     key("SOFT_RIGHT", 1.5)                      # Up, from the last column's last app back to the first
     for i in range(n - 1):
@@ -112,13 +122,15 @@ def walk(view, COLS, PER):
 
 
 walk("grid", 3, 9)
-key("POUND", 1.5); pic("list")              # the list: Left turns back, on its first page it goes home
+key("POUND", 1.5); pic("list")              # the list: Left turns back and stays at first page
 key("DPAD_RIGHT", 1); now = look()
 check("list: Right is page 2", now[0].startswith("List · 2 of"), now[:2])
 key("DPAD_LEFT", 1); now = look()
 check("list: Left from page 2 is page 1", now[0].startswith("List · 1 of"), now[:2])
 key("DPAD_LEFT", 1.5); now = look()
-check("list: Left on page 1 goes home", not in_apps(now), now[1])
+check("list: Left on page 1 stays in Apps", in_apps(now), now[1])
+key("SOFT_LEFT", 1); now = look()
+check("list: Home softkey exits", not in_apps(now), now[1])
 
 sh("am force-stop com.shomer.launcher")       # the big grid, as Home settings stores it
 sh("""run-as com.shomer.launcher sh -c 'sed -i -e "/appsView/d" -e "s#</map>#<int name=\\"appsView\\" value=\\"1\\" /></map>#" shared_prefs/home.xml'""")

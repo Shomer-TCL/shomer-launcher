@@ -201,7 +201,10 @@ public class CalendarCardTest {
         assertEquals(View.GONE, h.cardRight.getVisibility()); // no time, no countdown
         key(UP);
         assertSame(h.card, Fixture.focused(a));
-        key(LEFT); // no zmanim to step through: Left opens Alerts as before
+        key(LEFT); // no zmanim to step through: remain on the card
+        assertSame(h, a.top());
+        assertSame(h.card, Fixture.focused(a));
+        key(KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.top() instanceof AlertsScreen);
     }
 

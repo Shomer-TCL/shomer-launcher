@@ -343,11 +343,14 @@ public class AppsTest {
         assertTrue(a.top() instanceof HomeScreen);
         // End lands on the first favorite, whatever was focused before.
         assertSame(h.dockItems.get(0), Fixture.focused(a));
-        // Right past the dock's last app opens Apps too.
+        // D-pad stops at the last dock item; only the Apps softkey opens Apps.
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(h, a.top());
+        assertSame(h.dockItems.get(h.dockItems.size() - 1), Fixture.focused(a));
+        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
         assertTrue(a.top() instanceof AppsScreen);
         assertEquals(0, a.focusRescues);
     }

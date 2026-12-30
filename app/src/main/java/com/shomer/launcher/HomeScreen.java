@@ -27,7 +27,7 @@ import java.util.TimeZone;
  * Home (mockup launcher-1-home): clock, date, Hebrew date, the zmanim card and the dock.
  * The card shows the Calendar app's zmanim (its place and the zmanim it has on, see CalendarZmanim): the next one,
  * and on the card Left/Right step through the day's others; OK opens the Calendar's zmanim screen.
- * Keys: Left/Right walk the dock (Left past the first item opens Alerts, Right past the last opens Apps),
+ * Keys: Left/Right walk the dock, stopping at each edge; Alerts and Apps use explicit softkeys,
  * Up goes to the card, Down back to the dock; soft keys Alerts / Open / Apps, hold right = Home settings;
  * digits, * and # open the phone's dial pad with that key typed; hold 1-9 = that speed dial (1 voicemail),
  * hold # = ring / vibrate, both done by the phone app as in its dialer; Call opens the phone;
