@@ -26,6 +26,7 @@ final class App {
     }
 
     String accessibilityLabel() {
+        if (badge == BadgeCounts.UNKNOWN) return label + ", new notifications";
         if (badge <= 0) return label;
         if (badge == 1) return label + ", 1 notification";
         if (badge > 99) return label + ", more than 99 notifications";

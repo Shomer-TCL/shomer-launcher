@@ -318,11 +318,7 @@ final class Model {
     }
 
     private void badges(boolean tell) {
-        Map<String, Integer> n = new HashMap<>();
-        for (StatusBarNotification s : NotifListener.current()) {
-            if (!s.isClearable() || blocked(s.getPackageName())) continue;
-            n.merge(s.getPackageName(), 1, Integer::sum);
-        }
+        Map<String, Integer> n = BadgeCounts.count(NotifListener.badgeSnapshot(), this::blocked);
         boolean diff = false;
         for (App a : apps.values()) {
             int b = n.getOrDefault(a.pkg, 0);

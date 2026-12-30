@@ -3,6 +3,7 @@
 import os
 import subprocess
 import tempfile
+import zipfile
 import re
 import time
 from datetime import date
@@ -70,8 +71,8 @@ ENTRY = PACKAGE + "/.HomeActivity"
 LABELS = {"Smoke Fixture A", "Smoke Fixture B"}
 
 
-def install_fixture(manifest_xml):
-    # A disposable no-code package made from its manifest alone.
+def install_fixture(manifest_xml, java_source=None):
+    # Disposable fixture; optional Java receiver posts only synthetic notifications.
     root = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
     tools = root / "build-tools" / "34.0.0"
     with tempfile.TemporaryDirectory() as scratch:
@@ -83,6 +84,20 @@ def install_fixture(manifest_xml):
             subprocess.run([str(tools / tool), *map(str, args)], check=True, timeout=30)
         run("aapt", "package", "-f", "-M", manifest, "-I",
             root / "platforms" / "android-34" / "android.jar", "-F", source)
+        if java_source:
+            java = tmp / "BadgeReceiver.java"
+            java.write_text(java_source)
+            classes = tmp / "classes"
+            classes.mkdir()
+            android_jar = root / "platforms" / "android-34" / "android.jar"
+            subprocess.run(["javac", "-source", "8", "-target", "8", "-classpath",
+                            str(android_jar), "-d", str(classes), str(java)], check=True, timeout=30)
+            dex = tmp / "dex"
+            dex.mkdir()
+            run("d8", "--min-api", "30", "--lib", android_jar, "--output", dex,
+                *classes.rglob("*.class"))
+            with zipfile.ZipFile(source, "a") as apk:
+                apk.write(dex / "classes.dex", "classes.dex")
         run("zipalign", "-f", "4", source, fixture)
         # A throwaway key made here for this fixture only. Gradle's debug keystore is not
         # used: its folder depends on the runner (with XDG_CONFIG_HOME set, Android Gradle
@@ -104,7 +119,8 @@ def add_drawer_fixture():
     install_fixture("""<manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.shomer.cifixture.launcher">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
-    <application android:label="Smoke Fixture" android:hasCode="false" android:allowBackup="false">
+    <application android:label="Smoke Fixture" android:hasCode="true" android:allowBackup="false">
+        <receiver android:name=".BadgeReceiver" android:exported="true" />
         <activity android:name="android.app.Activity" android:exported="false" />
         <activity-alias android:name=".First" android:targetActivity="android.app.Activity"
             android:label="Smoke Fixture A" android:exported="true">
@@ -118,6 +134,31 @@ def add_drawer_fixture():
         </activity-alias>
     </application>
 </manifest>
+""", """
+package com.shomer.cifixture.launcher;
+import android.app.*;
+import android.content.*;
+public class BadgeReceiver extends BroadcastReceiver {
+    public void onReceive(Context c, Intent i) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        m.createNotificationChannel(new NotificationChannel("fixture", "Synthetic", NotificationManager.IMPORTANCE_LOW));
+        String mode = i.getStringExtra("mode");
+        if ("clear".equals(mode)) { m.cancelAll(); return; }
+        if ("group".equals(mode) || "replace".equals(mode)) {
+            m.notify(1, base(c).setGroup("mail").setGroupSummary(true)
+                    .setNumber("group".equals(mode) ? 7 : 3).build());
+            m.notify(2, base(c).setGroup("mail").build());
+            m.notify(3, base(c).setGroup("mail").build());
+        } else if ("inbox".equals(mode)) {
+            m.notify(4, base(c).setStyle(new Notification.InboxStyle()
+                .addLine("Synthetic 1").addLine("Synthetic 2").addLine("Synthetic 3").addLine("Synthetic 4")).build());
+        }
+    }
+    private Notification.Builder base(Context c) {
+        return new Notification.Builder(c, "fixture").setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle("Synthetic fixture").setContentText("No real data");
+    }
+}
 """)
 
 
@@ -482,6 +523,32 @@ def parental_consumer():
 
 
 
+def synthetic_badges():
+    listener = PACKAGE + "/.NotifListener"
+    receiver = "com.shomer.cifixture.launcher/.BadgeReceiver"
+    def post(mode):
+        adb("shell", "am", "broadcast", "-n", receiver, "--es", "mode", mode)
+    def badge(n):
+        wait_text("Smoke Fixture A, " + str(n) + " notifications")
+        wait_text("Smoke Fixture B, " + str(n) + " notifications")
+    adb("shell", "cmd", "notification", "allow_listener", listener)
+    try:
+        post("group")
+        badge(7)
+        post("replace")
+        badge(3)
+        post("clear")
+        eventually("all synthetic badges cleared", tree, lambda nodes:
+                   has_text(nodes, "Smoke Fixture A") and not contains(nodes, "Smoke Fixture A, 3 notifications"))
+        post("inbox")
+        badge(4)
+        post("clear")
+        eventually("inbox badge cleared", tree, lambda nodes: not contains(nodes, "Smoke Fixture A, 4 notifications"))
+    finally:
+        post("clear")
+        adb("shell", "cmd", "notification", "disallow_listener", listener)
+
+
 def main():
     assert adb("shell", "getprop", "ro.kernel.qemu") == "1", "Disposable emulator only"
     part = os.environ.get("PART", "all")
@@ -511,9 +578,21 @@ def main():
             break
     else:
         raise AssertionError("D-pad did not move drawer focus")
+    # Left/up cannot accidentally exit from the first drawer item.
+    for _ in range(3):
+        key("KEYCODE_DPAD_LEFT")
+        key("KEYCODE_DPAD_UP")
+    eventually("bounded drawer start", tree, drawer)
+    synthetic_badges()
+    selected = focused_label(tree())
     key("KEYCODE_BACK")
     active(ENTRY)
     eventually("return to Home", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
+    key("KEYCODE_SOFT_RIGHT")
+    reopened = eventually("reopen drawer", tree, drawer)
+    assert focused_label(reopened) == selected, "Drawer selection was lost"
+    key("KEYCODE_SOFT_LEFT")
+    eventually("explicit Home softkey", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
     card_in_the_zmanim_language()

@@ -816,7 +816,7 @@ final class AlertsScreen extends Screen {
     }
 
     @Override
-    void softRight() { app.home(); }
+    void softRight() { app.close(); }
 
     @Override
     boolean digit(int d) { return true; }

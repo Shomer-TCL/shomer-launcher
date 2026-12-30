@@ -41,7 +41,7 @@ public class LogicTest {
     public void gridRightWalksTheRowsThenTheNextPage() {
         int at = 0;
         for (int i = 1; i < 20; i++) assertEquals(i, at = GridNav.move(at, 20, 3, 9, GridNav.RIGHT));
-        assertEquals(0, GridNav.move(at, 20, 3, 9, GridNav.RIGHT)); // after the very last comes the first
+        assertEquals(19, GridNav.move(at, 20, 3, 9, GridNav.RIGHT)); // bounded at the last app
         for (int i = 18; i >= 0; i--) assertEquals(i, at = GridNav.move(at, 20, 3, 9, GridNav.LEFT));
         assertEquals(0, GridNav.move(0, 20, 3, 9, GridNav.LEFT));   // never round to the last
     }
@@ -58,7 +58,7 @@ public class LogicTest {
 
     private static void assertWalk(int[] order, int count, int cols, int perPage) {
         for (int i = 0; i < order.length; i++) {
-            assertEquals(order[(i + 1) % order.length], GridNav.move(order[i], count, cols, perPage, GridNav.DOWN));
+            assertEquals(order[Math.min(i + 1, order.length - 1)], GridNav.move(order[i], count, cols, perPage, GridNav.DOWN));
             if (i > 0) assertEquals(order[i - 1], GridNav.move(order[i], count, cols, perPage, GridNav.UP));
         }
     }
@@ -72,10 +72,11 @@ public class LogicTest {
                     int at = 0;
                     while (seen.add(at)) {
                         int next = GridNav.move(at, count, g[0], g[1], d[0]);
-                        if (next != 0) assertEquals(at, GridNav.move(next, count, g[0], g[1], d[1]));
+                        if (next == at) break;
+                        assertEquals(at, GridNav.move(next, count, g[0], g[1], d[1]));
                         at = next;
                     }
-                    assertEquals(0, at);
+                    assertEquals(at, GridNav.move(at, count, g[0], g[1], d[0]));
                     assertEquals("count " + count, count, seen.size());
                 }
     }

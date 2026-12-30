@@ -66,7 +66,7 @@ final class Tiles {
     static void setBadge(View icon, int n) {
         TextView b = icon.findViewWithTag("badge");
         if (b == null) return;
-        b.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
-        b.setText(n > 99 ? "99+" : String.valueOf(n));
+        b.setVisibility(n != 0 ? View.VISIBLE : View.GONE);
+        b.setText(n == BadgeCounts.UNKNOWN ? "•" : n > 99 ? "99+" : String.valueOf(n));
     }
 }

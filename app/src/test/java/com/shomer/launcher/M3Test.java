@@ -631,7 +631,7 @@ public class M3Test {
         Fixture.hold(a, OK);
         key(OK); // Move is the first row
         assertTrue(s.moving());
-        assertArrayEquals(new String[]{"Prev", "Place", "Next"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"", "Place", "Next"}, a.softKeyLabels());
         key(RIGHT);
         key(OK);
         assertFalse(s.moving());

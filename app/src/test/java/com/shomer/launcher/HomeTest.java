@@ -69,6 +69,9 @@ public class HomeTest {
         assertSame(h.dockItems.get(2), Fixture.focused(a));
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(h.dockItems.get(3), Fixture.focused(a));
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(h, a.top());
+        assertSame(h.dockItems.get(3), Fixture.focused(a));
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_UP);
         assertSame(h.card, Fixture.focused(a));
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_UP);
@@ -78,6 +81,9 @@ public class HomeTest {
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(h.dockItems.get(0), Fixture.focused(a));
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(h, a.top());
         assertSame(h.dockItems.get(0), Fixture.focused(a));
         Fixture.key(a, KeyEvent.KEYCODE_BACK);
         assertSame(h.dockItems.get(0), Fixture.focused(a));

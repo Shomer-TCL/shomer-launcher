@@ -141,6 +141,14 @@ public class NotifListener extends NotificationListenerService {
 
     /** Null means the listener could not read the list, not that the list was empty. */
     static List<StatusBarNotification> snapshot() {
+        List<StatusBarNotification> out = badgeSnapshot();
+        if (out == null) return null;
+        out.removeIf(s -> (s.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0);
+        return out;
+    }
+
+    /** Unlike Alerts, badges need both children and summaries to interpret publisher counts. */
+    static List<StatusBarNotification> badgeSnapshot() {
         if (fake != null) return new ArrayList<>(fake);
         NotifListener l = live;
         if (l == null) return null;
@@ -150,7 +158,6 @@ public class NotifListener extends NotificationListenerService {
             List<StatusBarNotification> out = new ArrayList<>();
             for (StatusBarNotification s : a) {
                 if (s.getNotification() == null) continue;
-                if ((s.getNotification().flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) continue;
                 out.add(s);
             }
             out.sort((x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));

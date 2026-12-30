@@ -3,8 +3,7 @@ package com.shomer.launcher;
 /**
  * D-pad movement over app pages, pure and unit-tested. Right walks the first row, then the second, then the
  * third, then the next page; Down does the same by columns. Left and Up walk the same ways backwards, so every
- * app is passed exactly once in either order, also on a short last page. After the very last app comes the first;
- * before the very first there is nothing: Left and Up stay on it (AppsScreen makes a fresh Left there go home).
+ * app is passed exactly once in either order, also on a short last page. At each end, hold the current app.
  */
 final class GridNav {
     private GridNav() {}
@@ -24,7 +23,7 @@ final class GridNav {
         if (count <= 0) return -1;
         if (index < 0 || index >= count) return 0;
         // The apps lie in rows, so walking by rows is walking the list itself.
-        if (dir == RIGHT) return (index + 1) % count;
+        if (dir == RIGHT) return Math.min(count - 1, index + 1);
         if (dir == LEFT) return Math.max(0, index - 1);
         if (dir != DOWN && dir != UP) return index;
         int pages = pages(count, perPage);
@@ -34,7 +33,7 @@ final class GridNav {
         if (dir == DOWN) {
             if (slot + cols < n) return index + cols;
             if (col + 1 < Math.min(cols, n)) return page * perPage + col + 1; // the top of the next column
-            return (page + 1) % pages * perPage;
+            return page + 1 < pages ? (page + 1) * perPage : index;
         }
         if (slot >= cols) return index - cols;
         if (col > 0) return page * perPage + bottom(n, cols, col - 1);

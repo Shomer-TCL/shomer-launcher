@@ -564,11 +564,9 @@ final class HomeScreen extends Screen implements Model.Listener {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 if (i > 0) Screen.focus(dockItems.get(i - 1));
-                else if (e.getRepeatCount() == 0) alerts();
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (i >= 0 && i < dockItems.size() - 1) Screen.focus(dockItems.get(i + 1));
-                else if (e.getRepeatCount() == 0) apps();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (i >= 0) {

@@ -69,9 +69,6 @@ public class AppsTest {
         reached.add(s.index);
         for (int i = 0; i < s.shown.size(); i++) {
             for (int d : DIRS) {
-                if (d == KeyEvent.KEYCODE_DPAD_LEFT && (s.mode == AppsScreen.LIST ? i < s.perPage() : i == 0)) {
-                    continue; // goes home: leftOnTheFirst... below
-                }
                 s.go(i);
                 Fixture.idle();
                 assertFocusOnIndex(s);
@@ -161,17 +158,22 @@ public class AppsTest {
         assertEquals(9, s.index);
         assertFocusOnIndex(s);
         assertEquals("2 of 2", s.meta.getText().toString());
-        assertArrayEquals(new String[]{"Prev", "Open", "Next"}, a.softKeyLabels());
-        Fixture.key(a, KeyEvent.KEYCODE_SOFT_LEFT);
+        assertArrayEquals(new String[]{"Home", "Open", ""}, a.softKeyLabels());
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
         assertEquals(0, s.page);
         assertFocusOnIndex(s);
+        Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(1, s.page);
         Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
         assertEquals(1, s.page);
-        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT); // after the last page comes the first
-        assertEquals(0, s.page);
         assertFocusOnIndex(s);
-        Fixture.key(a, KeyEvent.KEYCODE_SOFT_LEFT); // page 1: Home
+        String selected = s.focusedApp().key;
+        Fixture.key(a, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.top() instanceof HomeScreen);
+        Fixture.key(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        AppsScreen reopened = (AppsScreen) a.top();
+        assertEquals(selected, reopened.focusedApp().key);
+        assertFocusOnIndex(reopened);
         assertEquals(0, a.focusRescues);
     }
 
@@ -196,7 +198,7 @@ public class AppsTest {
     }
 
     @Test
-    public void leftOnTheFirstAppGoesHome_aHeldLeftStopsThere() {
+    public void leftOnTheFirstAppStaysInDrawer_untilExplicitBack() {
         for (int mode : new int[]{AppsScreen.GRID, AppsScreen.BIG}) {
             AppsScreen s = open(mode);
             Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -204,13 +206,16 @@ public class AppsTest {
             assertSame(s, a.top());
             assertEquals(0, s.index);
             Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+            assertSame(s, a.top());
+            assertEquals(0, s.index);
+            Fixture.key(a, KeyEvent.KEYCODE_BACK);
             assertTrue(a.top() instanceof HomeScreen);
             assertEquals(0, a.focusRescues);
         }
     }
 
     @Test
-    public void list_leftTurnsBack_andOnTheFirstPageGoesHome() {
+    public void list_leftTurnsBack_andStaysOnFirstPage() {
         AppsScreen s = open(AppsScreen.LIST);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_DOWN);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -221,6 +226,9 @@ public class AppsTest {
         assertSame(s, a.top());
         assertEquals(1, s.index);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(s, a.top());
+        assertEquals(1, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof HomeScreen);
     }
 
@@ -251,6 +259,9 @@ public class AppsTest {
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(0, s.index);
         Fixture.key(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(s, a.top());
+        assertEquals(0, s.index);
+        Fixture.key(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof HomeScreen);
     }
 
