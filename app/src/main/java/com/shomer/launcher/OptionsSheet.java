@@ -60,5 +60,11 @@ final class OptionsSheet extends Sheet {
                 if (ar.hide(a.key)) app.model.save();
             });
         }
+        if (AppActions.available(app,a.pkg,AppActions.UNINSTALL))
+            add(Icon.DELETE_SWEEP,"Uninstall",() -> AppActions.open(app,a,AppActions.UNINSTALL));
+        if (AppActions.available(app,a.pkg,AppActions.DISABLE))
+            add(Icon.CLOSE,"Disable",() -> AppActions.open(app,a,AppActions.DISABLE));
+        if (AppActions.available(app,a.pkg,null))
+            add(Icon.SETTINGS,"App info",() -> AppActions.open(app,a,null));
     }
 }
