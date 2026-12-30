@@ -37,7 +37,6 @@ import java.util.List;
  * rescue is counted, so the tests fail on any focus loss.
  */
 public class HomeActivity extends Activity {
-    String drawerSelection; // session-local identity, not a durable or private record
 
     final List<Screen> stack = new ArrayList<>();
     FrameLayout content;

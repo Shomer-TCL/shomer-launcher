@@ -631,7 +631,7 @@ public class M3Test {
         Fixture.hold(a, OK);
         key(OK); // Move is the first row
         assertTrue(s.moving());
-        assertArrayEquals(new String[]{"", "Place", "Next"}, a.softKeyLabels());
+        assertArrayEquals(new String[]{"Prev", "Place", "Next"}, a.softKeyLabels());
         key(RIGHT);
         key(OK);
         assertFalse(s.moving());
@@ -1126,7 +1126,7 @@ public class M3Test {
         assertSame(s.items.get(0), focus());
         assertArrayEquals(new String[]{"Close", "Change", ""}, a.softKeyLabels());
         int p0 = s.items.size();
-        assertEquals(6, p0); // 0.1.3: no Zmanim city (the card follows the Calendar)
+        assertEquals(7, p0); // 0.1.3: no Zmanim city (the card follows the Calendar)
         for (int i = 1; i < p0; i++) {
             key(DOWN);
             assertSame(s.items.get(i), focus());
@@ -1241,7 +1241,7 @@ public class M3Test {
         key(LEFT);
         assertEquals(AppsScreen.LIST, a.prefs.getInt(AppsScreen.VIEW_KEY, 0));
         // page 2: Soft keys hide the bar at once
-        for (int i = 0; i < 5; i++) key(DOWN);
+        for (int i = 0; i < 6; i++) key(DOWN);
         assertEquals(1, s.page);
         assertEquals("Soft keys", s.focused().label);
         key(RIGHT);
@@ -1474,7 +1474,7 @@ public class M3Test {
         openSettings();
         Fixture.shot(a, "settings-1x");
         assertEquals("after settings-1x", 0, a.focusRescues);
-        for (int i = 0; i < 6; i++) key(DOWN);
+        for (int i = 0; i < 7; i++) key(DOWN);
         Fixture.shot(a, "settings-p2-1x");
         assertEquals("after settings-p2-1x", 0, a.focusRescues);
         a.home();

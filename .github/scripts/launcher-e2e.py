@@ -578,21 +578,48 @@ def main():
             break
     else:
         raise AssertionError("D-pad did not move drawer focus")
-    # Left/up cannot accidentally exit from the first drawer item.
-    for _ in range(3):
-        key("KEYCODE_DPAD_LEFT")
-        key("KEYCODE_DPAD_UP")
-    eventually("bounded drawer start", tree, drawer)
-    synthetic_badges()
-    selected = focused_label(tree())
+    # Restore original Home navigation plus optional drawer boundaries.
     key("KEYCODE_BACK")
-    active(ENTRY)
     eventually("return to Home", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
     key("KEYCODE_SOFT_RIGHT")
-    reopened = eventually("reopen drawer", tree, drawer)
-    assert focused_label(reopened) == selected, "Drawer selection was lost"
+    first = focused_label(eventually("drawer first", tree, drawer))
+    key("KEYCODE_DPAD_UP")
+    assert focused_label(tree()) == first, "Default Up must stop at first"
+    synthetic_badges()
+    key("KEYCODE_DPAD_LEFT")
+    eventually("first Left returns Home", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
+    key("KEYCODE_SOFT_RIGHT")
+    last = focused_label(eventually("drawer reopened", tree, drawer))
+    for _ in range(60):
+        key("KEYCODE_DPAD_RIGHT")
+        next_label = focused_label(tree())
+        assert next_label, "Drawer lost focus"
+        if next_label == last: break
+        last = next_label
+    else: raise AssertionError("Right did not stop at last app")
+    assert last != first, "Fixture should have multiple apps"
+    key("KEYCODE_BACK")
+    eventually("Home before settings", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
+    adb("shell", "input", "keyevent", "--longpress", "KEYCODE_SOFT_RIGHT")
+    wait_text("Home settings")
+    wait_text("Loop to Home")
+    for _ in range(6): key("KEYCODE_DPAD_DOWN")
+    key("KEYCODE_DPAD_RIGHT")
+    wait_text("Loop to Home, On")
+    key("KEYCODE_BACK")
+    for direction in ("UP","RIGHT","DOWN"):
+        key("KEYCODE_SOFT_RIGHT")
+        initial = focused_label(eventually("open drawer with loop", tree, drawer))
+        for _ in range(60):
+            key("KEYCODE_DPAD_" + direction)
+            nodes = tree()
+            if has_text(nodes,"Alerts") and not drawer(nodes): break
+            assert focused_label(nodes) != initial, "Loop stayed or wrapped to first instead of Home"
+        else: raise AssertionError("Loop did not return Home")
+    key("KEYCODE_SOFT_RIGHT")
+    eventually("open restored drawer", tree, drawer)
     key("KEYCODE_SOFT_LEFT")
-    eventually("explicit Home softkey", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
+    eventually("original Home softkey", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
     card_from_calendar()
     card_in_the_zmanim_language()

@@ -59,6 +59,7 @@ final class SettingsScreen extends Screen {
         all.add(new Item(0, "Apps", Icon.APPS, "App pages", VIEWS, null));
         all.add(new Item(0, "Apps", Icon.VISIBILITY_OFF, "Hidden apps", null, () -> app.open(new ListScreen.Hidden())));
         all.add(new Item(0, "Apps", Icon.SORT_BY_ALPHA, "Sort A–Z", null, this::sortAz));
+        all.add(new Item(0, "Apps", Icon.RESTART_ALT, "Loop to Home", new String[]{"Off", "On"}, null));
         all.add(new Item(1, "Look", Icon.DARK_MODE, "Theme", THEMES, null));
         all.add(new Item(1, "Look", Icon.FORMAT_SIZE, "Text size", SIZES, null));
         all.add(new Item(1, "Look", Icon.KEYBOARD, "Soft keys", new String[]{"Shown", "Hidden"}, null));
@@ -88,6 +89,7 @@ final class SettingsScreen extends Screen {
         switch (it.label) {
             case "Clock style": return p.getBool(CLOCK_BOLD, false) ? 1 : 0;
             case "Home card": return p.getInt(HomeScreen.CARD_KEY, 0) == 0 ? 0 : 1;
+            case "Loop to Home": return p.getBool(AppsScreen.LOOP_KEY, false) ? 1 : 0;
             case "App pages": return Math.max(0, Math.min(2, p.getInt(AppsScreen.VIEW_KEY, AppsScreen.GRID)));
             case "Theme":
                 int stored = p.getInt(THEME, Look.FOLLOW);
@@ -115,6 +117,7 @@ final class SettingsScreen extends Screen {
         switch (it.label) {
             case "Clock style": p.putBool(CLOCK_BOLD, v == 1); app.model.notifyChanged(); break;
             case "Home card": p.putInt(HomeScreen.CARD_KEY, v); app.model.notifyChanged(); break;
+            case "Loop to Home": p.putBool(AppsScreen.LOOP_KEY, v == 1); break;
             case "App pages": p.putInt(AppsScreen.VIEW_KEY, v); break;
             case "Theme": p.putInt(THEME, THEME_STORED[v]); app.restyle(); return;
             case "Text size": p.putInt("textSize", v); app.restyle(); return;

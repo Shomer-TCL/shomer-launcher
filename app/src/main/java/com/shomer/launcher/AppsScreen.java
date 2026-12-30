@@ -21,8 +21,8 @@ import java.util.List;
  * All apps (mockups 2 and 3), in the layout the person picked in Settings ("appsView"): a 3×3 grid, a big
  * 2×3 grid, or a list with a keypad (T9) filter. D-pad: in a grid Right/Left walk the tiles row by row and
  * Down/Up column by column, on over the pages (GridNav); in the list Up/Down walk the rows across pages and
- * Left/Right turn the page. Every direction remains inside the drawer; Back/Home exits explicitly.
- * Every app is reachable; the focus is always on an app (or, when a
+ * Left/Right turn the page. Left on the grid's very first app, or on the list's first page, goes back to Home:
+ * a fresh press only, so holding Left stops there. Optional Loop to Home also exits at the Up/Right/Down boundaries. Every app is reachable; the focus is always on an app (or, when a
  * filter matches nothing, on the filter bar). In a grid, keys 2-9 start the keypad search: the list opens
  * with that letter typed, and Back past the last letter goes back to the grid. Hold OK opens the app's options.
  * No hint lines (owner, Dec 4): only the soft-key labels say what keys do.
@@ -30,6 +30,7 @@ import java.util.List;
 final class AppsScreen extends Screen implements Model.Listener {
 
     static final String VIEW_KEY = "appsView";
+    static final String LOOP_KEY = "appsLoopHome";
     static final int GRID = 0, BIG = 1, LIST = 2;
     static final int LIST_ROWS = 4;
 
@@ -128,10 +129,7 @@ final class AppsScreen extends Screen implements Model.Listener {
 
         app.model.listen(this);
         if (moving()) render(); // drawn again mid-move: the order being tried stays
-        else {
-            App previous = focusedApp();
-            load(previous != null ? previous.key : filter.isEmpty() ? app.drawerSelection : null);
-        }
+        else load(null);
         return root;
     }
 
@@ -355,10 +353,10 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     String[] keys() {
         int pages = GridNav.pages(shown.size(), perPage());
-        if (moving()) return new String[]{page > 0 ? "Prev" : "", "Place", page + 1 < pages ? "Next" : ""};
+        if (moving()) return new String[]{pages > 1 ? "Prev" : "", "Place", pages > 1 ? "Next" : ""};
         String open = shown.isEmpty() ? "" : "Open";
         if (mode == LIST) return new String[]{"Home", open, filter.isEmpty() ? "" : "Clear"};
-        return new String[]{"Home", open, page + 1 < pages ? "Next" : ""};
+        return new String[]{page == 0 ? "Home" : "Prev", open, pages > 1 ? "Next" : ""};
     }
 
     /** Moves the focus to app `i`, turning the page if needed. */
@@ -377,8 +375,7 @@ final class AppsScreen extends Screen implements Model.Listener {
     void turn(int delta) {
         int pages = GridNav.pages(shown.size(), perPage());
         if (pages <= 1 || index < 0) return;
-        int p = Math.max(0, Math.min(pages - 1, page + delta));
-        if (p == page) return;
+        int p = ((page + delta) % pages + pages) % pages;
         int slot = index - page * perPage();
         int to = p * perPage() + Math.min(slot, GridNav.onPage(shown.size(), perPage(), p) - 1);
         if (moving()) moveTo(to); else go(to);
@@ -440,13 +437,30 @@ final class AppsScreen extends Screen implements Model.Listener {
             case KeyEvent.KEYCODE_DPAD_RIGHT: dir = mirrored ? GridNav.LEFT : GridNav.RIGHT; break;
             default: return false;
         }
+        boolean loop = app.prefs.getBool(LOOP_KEY, false);
+        // Preserve the original row/column traversal and soft-key page cycle. Only
+        // physical directional boundary movement uses the optional Home exit.
+        int to = index;
         if (mode == LIST) {
-            if (dir == GridNav.UP) go(Math.max(0,index - 1));
-            else if (dir == GridNav.DOWN) go(Math.min(shown.size() - 1,index + 1));
-            else turn(dir == GridNav.LEFT ? -1 : 1);
+            if (dir == GridNav.UP) to = Math.max(0, index - 1);
+            else if (dir == GridNav.DOWN) to = Math.min(shown.size() - 1, index + 1);
+            else {
+                int pages = GridNav.pages(shown.size(), perPage());
+                int nextPage = Math.max(0, Math.min(pages - 1, page + (dir == GridNav.LEFT ? -1 : 1)));
+                if (nextPage != page) {
+                    turn(dir == GridNav.LEFT ? -1 : 1);
+                    return true;
+                }
+            }
+        } else to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
+        if (to == index) {
+            boolean goHome = dir == GridNav.LEFT && (mode == LIST ? page == 0 : index == 0)
+                    || loop && ((dir == GridNav.UP && index == 0)
+                            || dir == GridNav.RIGHT && (mode != LIST || index == shown.size() - 1)
+                            || dir == GridNav.DOWN);
+            if (goHome && !moving() && e.getRepeatCount() == 0) app.home();
             return true;
         }
-        int to = GridNav.move(index, shown.size(), cols(), perPage(), dir);
         if (moving()) moveTo(to); else go(to);
         return true;
     }
@@ -485,7 +499,8 @@ final class AppsScreen extends Screen implements Model.Listener {
     @Override
     void softLeft() {
         if (moving()) turn(-1);
-        else app.close();
+        else if (mode != LIST && page > 0) turn(-1);
+        else app.home();
     }
 
     @Override
@@ -615,11 +630,5 @@ final class AppsScreen extends Screen implements Model.Listener {
     }
 
     @Override
-    void closed() {
-        App selected = focusedApp();
-        // Search and uncommitted moves must not replace the ordinary drawer position.
-        if (!moving() && filter.isEmpty() && selected != null) app.drawerSelection = selected.key;
-        else if (fromKey != null) app.drawerSelection = fromKey;
-        app.model.unlisten(this);
-    }
+    void closed() { app.model.unlisten(this); }
 }
