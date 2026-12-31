@@ -28,7 +28,7 @@ jobs:
           echo 'c18674e2488266b75e44d5d3862ce9101d4d55ec505da520082f266eda035478  proof/app/build/outputs/apk/release/app-release-unsigned.apk' | sha256sum -c
       - name: Compile a tiny ordinary caller, separate from the retained APK
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
           b="$ANDROID_HOME/build-tools/34.0.0"
           jar="$ANDROID_HOME/platforms/android-34/android.jar"
           mkdir -p probe/classes
