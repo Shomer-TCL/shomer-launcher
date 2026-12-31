@@ -235,7 +235,7 @@ public class CalendarCardTest {
         Fixture.shot(a, "card-dark-large");
         for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
             assertEntireLabel(label);
-        assertTrue("card must not cover the dock at larger text size", h.card.getBottom() <= h.dock.getTop());
+        assertTrue("large text card bottom " + h.card.getBottom() + " must not cover dock top " + h.dock.getTop() + ", card height " + h.card.getHeight() + ", title font " + h.cardTitle.getTextSize(), h.card.getBottom() <= h.dock.getTop());
     }
 
     @Test

@@ -66,8 +66,13 @@ final class HomeScreen extends Screen implements Model.Listener {
                         cardSub.getText() + ":" + cardAt.getText() + ":" + cardIn.getText() + ":" + cardMsg.getText();
                 if (key.equals(layoutKey)) return;
                 layoutKey = key;
+                compactCard(false);
                 scaleCardText(1f);
                 super.onMeasure(widthSpec, heightSpec);
+                if (card.getMeasuredHeight() > availableForCard()) {
+                    compactCard(true);
+                    super.onMeasure(widthSpec, heightSpec);
+                }
                 for (float factor = .95f; card.getMeasuredHeight() > availableForCard() && factor >= .44f; factor -= .05f) {
                     scaleCardText(factor);
                     super.onMeasure(widthSpec, heightSpec);
@@ -201,6 +206,30 @@ final class HomeScreen extends Screen implements Model.Listener {
         observe();
         tick();
         return root;
+    }
+
+    private void compactCard(boolean compact) {
+        int pad = Look.px(compact ? 2 : 6);
+        if (card.getPaddingTop() != pad) card.setPadding(Look.px(10), pad, Look.px(10), pad);
+        LinearLayout.LayoutParams cardParams = (LinearLayout.LayoutParams) card.getLayoutParams();
+        int margin = Look.px(compact ? 2 : 8);
+        if (cardParams.topMargin != margin) {
+            cardParams.topMargin = margin;
+            card.setLayoutParams(cardParams);
+        }
+        View tile = (View) cardIcon.getParent();
+        LinearLayout.LayoutParams iconParams = (LinearLayout.LayoutParams) tile.getLayoutParams();
+        int iconSize = Look.px(compact ? 12 : 22);
+        if (iconParams.width != iconSize) {
+            iconParams.width = iconParams.height = iconSize;
+            tile.setLayoutParams(iconParams);
+        }
+        cardIcon.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(compact ? 10 : 15));
+        for (View row : new View[]{cardRight, cardSub}) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
+            int top = Look.px(compact ? 1 : 3);
+            if (params.topMargin != top) { params.topMargin = top; row.setLayoutParams(params); }
+        }
     }
 
     private void scaleCardText(float factor) {
