@@ -1,0 +1,49 @@
+name: Exact retained Recents entry checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [shulem-native-recents-017]
+    paths: [.github/workflows/recents-retained.yml, .github/scripts/recents-retained.py]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-entry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve exact already-built APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Shomer-TCL/shomer-launcher/actions/artifacts/18358804645/zip > candidate.zip
+          echo '307bd2d36d47f5d13dc5ad56a2fe556f3c37f17cb283e4fdb6c25ec65b373a01  candidate.zip' | sha256sum -c
+          unzip -q candidate.zip -d proof
+          (cd proof && sha256sum -c SHA256SUMS)
+          test "$(cat proof/candidate.sha)" = 38021072d72fae1ac31e87a417e76d8273e31f51
+          test "$(cat proof/run.id)" = 53036563835
+          echo 'c18674e2488266b75e44d5d3862ce9101d4d55ec505da520082f266eda035478  proof/app/build/outputs/apk/release/app-release-unsigned.apk' | sha256sum -c
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Native missing/old SystemUI and unauthorized policy caller
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: python3 .github/scripts/recents-retained.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: recents-entry-proof
+          path: recents-shots/
+          if-no-files-found: error
