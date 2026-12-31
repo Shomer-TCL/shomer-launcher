@@ -291,6 +291,33 @@ public class CalendarCardTest {
     }
 
     @Test
+    public void settingsProviderScalarUsesSameSixStyleIdsAndRejectsInvalidValues() throws Exception {
+        startWithCalendar();
+        java.lang.reflect.Method act = HomeSettingsProvider.class.getDeclaredMethod(
+                "act", Context.class, String.class, android.os.Bundle.class, ParentalState.Read.class);
+        act.setAccessible(true);
+        android.os.Bundle input = new android.os.Bundle();
+        input.putString("key", "zmanimStyle");
+        android.os.Bundle empty = new android.os.Bundle();
+        assertEquals(2, ((android.os.Bundle) act.invoke(null, a, "snapshot", empty, null)).getInt("zmanimStyle"));
+        for (int i = 0; i < 6; i++) {
+            input.putInt("value", i);
+            int rev = a.prefs.getInt(HomeSettingsProvider.REV, 0);
+            assertTrue(((android.os.Bundle) act.invoke(null, a, "scalar", input, null)).getBoolean("ok"));
+            assertEquals(rev + 1, a.prefs.getInt(HomeSettingsProvider.REV, 0));
+            assertEquals(i, HomeScreen.cardStyle(a.prefs));
+            android.os.Bundle snapshot = (android.os.Bundle) act.invoke(null, a, "snapshot", empty, null);
+            assertEquals(i, snapshot.getInt("zmanimStyle"));
+            assertEquals(0, snapshot.getInt("card"));
+        }
+        for (int invalid : new int[]{-1, 6, 999}) {
+            input.putInt("value", invalid);
+            assertFalse(((android.os.Bundle) act.invoke(null, a, "scalar", input, null)).getBoolean("ok"));
+            assertEquals(5, HomeScreen.cardStyle(a.prefs));
+        }
+    }
+
+    @Test
     public void aCalendarThatDoesNotSayTheLanguageIsReadFromItsNames() {
         Fixture.installAll();
         Fixture.mockupScene();

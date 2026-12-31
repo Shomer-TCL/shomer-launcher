@@ -73,6 +73,7 @@ public final class HomeSettingsProvider extends ContentProvider {
             switch (key) {
                 case "clock": if (value < 0 || value > 1) return answer(false); prefs.putBool(SettingsScreen.CLOCK_BOLD, value == 1); break;
                 case "card": if (value < 0 || value > 1) return answer(false); prefs.putInt(HomeScreen.CARD_KEY, value); break;
+                case "zmanimStyle": if (value < 0 || value >= HomeScreen.CARD_STYLES.length) return answer(false); prefs.putInt(HomeScreen.CARD_STYLE_KEY, value); break;
                 case "apps": if (value < 0 || value > 2) return answer(false); prefs.putInt(AppsScreen.VIEW_KEY, value); break;
                 case "theme": if (value < 0 || value >= SettingsScreen.THEME_STORED.length) return answer(false); prefs.putInt(SettingsScreen.THEME, SettingsScreen.THEME_STORED[value]); break;
                 case "text": if (value < 0 || value > 2) return answer(false); prefs.putInt("textSize", value); break;
@@ -90,6 +91,7 @@ public final class HomeSettingsProvider extends ContentProvider {
             b.putBoolean("layoutAvailable", layoutAvailable);
             b.putInt("clock", prefs.getBool(SettingsScreen.CLOCK_BOLD, false) ? 1 : 0);
             b.putInt("card", prefs.getInt(HomeScreen.CARD_KEY, 0) == 0 ? 0 : 1);
+            b.putInt("zmanimStyle", HomeScreen.cardStyle(prefs));
             b.putInt("apps", Math.max(0, Math.min(2, prefs.getInt(AppsScreen.VIEW_KEY, AppsScreen.GRID))));
             int theme = prefs.getInt(SettingsScreen.THEME, Look.FOLLOW), at = 0;
             for (int i = 0; i < SettingsScreen.THEME_STORED.length; i++) if (SettingsScreen.THEME_STORED[i] == theme) at = i;
