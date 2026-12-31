@@ -79,6 +79,23 @@ jobs:
           echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $RUNNER_TEMP/gradle-8.7-bin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle-8.7-bin.zip" -d "$RUNNER_TEMP"
           python3 .github/scripts/maven-retry.py "$RUNNER_TEMP/gradle-8.7/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :fakecalendar:assembleDebug :fakeparental:assembleDebug
+      - name: Quarantine exact unsigned build and original fixtures before QA signing
+        shell: bash
+        run: |
+          mkdir qa-build-only
+          cp --parents app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk fakecalendar/build/outputs/apk/debug/*.apk fakeparental/build/outputs/apk/debug/*.apk qa-build-only/
+          printf '%s\n' "$GITHUB_SHA" > qa-build-only/candidate.sha
+          printf '%s\n' "$GITHUB_RUN_ID" > qa-build-only/run.id
+          (cd qa-build-only && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && cat SHA256SUMS)
+      - name: Upload quarantined build-only output (not release-qualified)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: build-only-unqualified-${{ github.run_id }}
+          path: qa-build-only/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - name: Sign the exact optimized APK for emulator QA with the ephemeral fixture key
         shell: bash
         run: |
@@ -86,8 +103,17 @@ jobs:
           mkdir -p qa-optimized
           source_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk')
           test -f "$source_apk"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out qa-optimized/launcher.apk "$source_apk"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify qa-optimized/launcher.apk
+          # The provider fixtures and launcher must share a signature. Use a disposable
+          # QA-only key rather than assuming Gradle's debug keystore location.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/launcher-qa.jks" -storetype JKS -alias qa -storepass fixture -keypass fixture -dname "CN=Launcher Emulator QA" -keyalg RSA -keysize 2048 -validity 7
+          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          "$signer" sign --ks "$RUNNER_TEMP/launcher-qa.jks" --ks-pass pass:fixture --key-pass pass:fixture --ks-key-alias qa --out qa-optimized/launcher.apk "$source_apk"
+          "$signer" verify qa-optimized/launcher.apk
+          for fixture in fakecalendar/build/outputs/apk/debug/*.apk fakeparental/build/outputs/apk/debug/*.apk; do
+            "$signer" sign --ks "$RUNNER_TEMP/launcher-qa.jks" --ks-pass pass:fixture --key-pass pass:fixture --ks-key-alias qa --out "$RUNNER_TEMP/qa-fixture.apk" "$fixture"
+            "$signer" verify "$RUNNER_TEMP/qa-fixture.apk"
+            mv "$RUNNER_TEMP/qa-fixture.apk" "$fixture"
+          done
           python3 -c 'import sys,zipfile,hashlib; payload=lambda p:{n:hashlib.sha256(z.read(n)).hexdigest() for z in [zipfile.ZipFile(p)] for n in z.namelist() if not n.startswith("META-INF/")}; assert payload(sys.argv[1])==payload(sys.argv[2]), "emulator-signing changed payload"; print("Verified identical optimized payload")' "$source_apk" qa-optimized/launcher.apk
       - name: Save checksum-verified Gradle distribution
         if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.gradle_distribution.outputs.cache-hit != 'true'
@@ -165,6 +191,7 @@ jobs:
           cp -a qa-shared/fakeparental/. fakeparental/
           rm app/build/outputs/apk/debug/*.apk
           cp qa-shared/qa-optimized/launcher.apk app/build/outputs/apk/debug/launcher.apk
+          python3 -c 'import sys,zipfile,hashlib; payload=lambda p:{n:hashlib.sha256(z.read(n)).hexdigest() for z in [zipfile.ZipFile(p)] for n in z.namelist() if not n.startswith("META-INF/")}; assert payload(sys.argv[1])==payload(sys.argv[2]), "native test payload differs from original optimized build"; print("Exact optimized payload verified before native test")' app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/launcher.apk
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
