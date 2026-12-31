@@ -219,7 +219,7 @@ public class CalendarCardTest {
     }
 
     @Test
-    @Config(qualifiers = "w240dp-h320dp-mdpi-night")
+    @Config(qualifiers = "w240dp-h320dp-night-mdpi")
     public void cardUsesSystemDarkThemeAndRetainsFullLabelsAtLargeText() throws Exception {
         Fixture.installAll();
         Fixture.mockupScene();

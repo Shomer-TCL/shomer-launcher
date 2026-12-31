@@ -661,7 +661,7 @@ def main():
     key("KEYCODE_SOFT_LEFT")
     eventually("original Home softkey", tree, lambda nodes: has_text(nodes, "Alerts") and not drawer(nodes))
     print("Launcher Android 11 Home/drawer/physical-key-event focus flow passed")
-    # Exercise the calendar under the real Flip 2 viewport, not the emulator's stock tall screen.
+    # Calendar smoke tests use the 240x320 Flip 2 viewport, not the stock tall emulator screen.
     adb("shell", "wm", "size", "240x320")
     adb("shell", "wm", "density", "160")
     adb("shell", "cmd", "uimode", "night", "no")
