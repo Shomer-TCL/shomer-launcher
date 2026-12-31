@@ -207,7 +207,7 @@ public class CalendarCardTest {
             Fixture.shot(a, "card-long-" + i);
             for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
                 assertEntireLabel(label);
-            assertTrue("card must not cover the dock", h.card.getBottom() <= h.dock.getTop());
+            assertTrue("card bottom " + h.card.getBottom() + " must not cover dock top " + h.dock.getTop(), h.card.getBottom() <= h.dock.getTop());
             key(RIGHT);
         }
         for (int i = 12; i >= 0; i--) {
@@ -216,6 +216,26 @@ public class CalendarCardTest {
         }
         key(DOWN);
         assertSame(h.dockItems.get(0), Fixture.focused(a));
+    }
+
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-mdpi-night")
+    public void cardUsesSystemDarkThemeAndRetainsFullLabelsAtLargeText() throws Exception {
+        Fixture.installAll();
+        Fixture.mockupScene();
+        FakeCalendarZmanim.place = "Brooklyn, New York (Boro Park)";
+        FakeCalendarZmanim.zmanim.get(1)[1] = "Candle lighting before Shabbat";
+        Context ctx = RuntimeEnvironment.getApplication();
+        ctx.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
+                .putInt(SettingsScreen.THEME, Look.FOLLOW).putInt("textSize", 2).commit();
+        a = Fixture.start().get();
+        HomeScreen h = home();
+        assertEquals(Look.DARK, Look.look);
+        assertEquals("Candle lighting before Shabbat", title(h));
+        Fixture.shot(a, "card-dark-large");
+        for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
+            assertEntireLabel(label);
+        assertTrue("card must not cover the dock at larger text size", h.card.getBottom() <= h.dock.getTop());
     }
 
     @Test

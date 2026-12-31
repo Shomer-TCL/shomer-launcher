@@ -16,7 +16,7 @@ import java.util.Locale;
  * around the moment asked: one an hour ago, one in two hours, one in three. The place is "CI Test City".
  */
 public final class ZmanimProvider extends ContentProvider {
-    static final String PLACE = "CI Test City";
+    static final String PLACE = "CI Test City, Long Location (Boro Park)";
 
     @Override
     public boolean onCreate() { return true; }
@@ -36,7 +36,7 @@ public final class ZmanimProvider extends ContentProvider {
         MatrixCursor c = new MatrixCursor(new String[]{"key", "label", "time_millis", "time_text", "late", "grp", "date", "place_name"});
         long now = System.currentTimeMillis();
         row(c, "sunrise", hebrew() ? "הנץ החמה" : "CI Early zman", now - 3_600_000L, date);
-        row(c, "candles", hebrew() ? "הדלקת נרות" : "CI Next zman", now + 2 * 3_600_000L, date);
+        row(c, "candles", hebrew() ? "הדלקת נרות לפני כניסת שבת" : "CI Next zman with a longer name", now + 2 * 3_600_000L, date);
         row(c, "tzeis72", hebrew() ? "צאת 72 דקות" : "CI Late zman", now + 3 * 3_600_000L, date);
         return c;
     }

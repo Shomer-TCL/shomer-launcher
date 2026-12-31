@@ -50,10 +50,37 @@ final class HomeScreen extends Screen implements Model.Listener {
     @Override
     View build() {
         Context c = app;
-        FrameLayout root = new FrameLayout(c);
-        root.setClipChildren(false);
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(c) {
+            String layoutKey = "";
+
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, heightSpec);
+                if (card == null || dock == null || card.getVisibility() != View.VISIBLE) return;
+                // The dock is fixed to the bottom of Home. Fit only the card's text in its
+                // remaining space, including long Hebrew names and larger text settings.
+                // Re-fit on content/space changes, not on every clock refresh.
+                String key = getMeasuredWidth() + ":" + getMeasuredHeight() + ":" +
+                        availableForCard() + ":" + Look.text + ":" + cardTitle.getText() + ":" +
+                        cardSub.getText() + ":" + cardAt.getText() + ":" + cardIn.getText() + ":" + cardMsg.getText();
+                if (key.equals(layoutKey)) return;
+                layoutKey = key;
+                scaleCardText(1f);
+                super.onMeasure(widthSpec, heightSpec);
+                for (float factor = .95f; card.getMeasuredHeight() > availableForCard() && factor >= .44f; factor -= .05f) {
+                    scaleCardText(factor);
+                    super.onMeasure(widthSpec, heightSpec);
+                }
+            }
+
+            private int availableForCard() {
+                FrameLayout.LayoutParams dockParams = (FrameLayout.LayoutParams) dock.getLayoutParams();
+                return Math.max(0, getMeasuredHeight() - dock.getMeasuredHeight() -
+                        dockParams.bottomMargin - Look.px(3) - (col.getMeasuredHeight() - card.getMeasuredHeight()));
+            }
+        };
+        root.setClipChildren(false);
         root.addView(col, new FrameLayout.LayoutParams(-1, -2));
 
         LinearLayout clock = new LinearLayout(c);
@@ -157,7 +184,7 @@ final class HomeScreen extends Screen implements Model.Listener {
             if (!f && browse >= 0) { browse = -1; paintCard(now()); }
         });
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.setMargins(Look.px(10), Look.px(12), Look.px(10), 0);
+        cp.setMargins(Look.px(10), Look.px(8), Look.px(10), 0);
         col.addView(card, cp);
 
         dock = new LinearLayout(c);
@@ -174,6 +201,20 @@ final class HomeScreen extends Screen implements Model.Listener {
         observe();
         tick();
         return root;
+    }
+
+    private void scaleCardText(float factor) {
+        setCardTextSize(cardTitle, 14, factor);
+        setCardTextSize(cardAt, 15, factor);
+        setCardTextSize(cardIn, 12, factor);
+        setCardTextSize(cardSub, 12, factor);
+        setCardTextSize(cardMsg, 12, factor);
+    }
+
+    private static void setCardTextSize(TextView label, float normal, float factor) {
+        float px = Math.max(9 * Look.scale, normal * Look.scale * Look.text * factor);
+        if (Math.abs(label.getTextSize() - px) > .01f)
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
     }
 
     /** Calendar labels must wrap; Look.text normally forces one line and ellipsizes. */
