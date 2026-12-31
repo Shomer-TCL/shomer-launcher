@@ -39,6 +39,10 @@ final class BadgeCounts {
                     || blocked.test(s.getPackageName()) || !seen.add(s.getKey())) continue;
             Notification n = s.getNotification();
             String pkg = s.getPackageName();
+            // Phone carrier voicemail belongs in Alerts and the status bar, not the missed-call tile.
+            // This exact production package/channel is the only exception; ordinary Phone and other
+            // publishers' notification counts and Alerts snapshots remain unchanged.
+            if ("com.shomer.phone".equals(pkg) && "carrier_voicemail".equals(n.getChannelId())) continue;
             boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
             String groupKey = s.isGroup() || summary
                     ? pkg + "|" + s.getGroupKey() : pkg + "|item|" + s.getKey();
