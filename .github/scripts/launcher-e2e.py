@@ -269,7 +269,7 @@ def card_in_the_zmanim_language():
 def card_styles():
     # Switch all three from the physical Home settings, never by writing preferences directly.
     active(ENTRY)
-    for style in ("Balanced", "Time first", "Minimal"):
+    for style in ("Mockup 1", "Mockup 2", "Mockup 3", "Balanced", "Time first", "Minimal"):
         adb("shell", "input", "keyevent", "--longpress", "KEYCODE_SOFT_RIGHT")
         wait_text("Home settings")
         key("KEYCODE_DPAD_DOWN")
@@ -288,6 +288,19 @@ def card_styles():
         adb("shell", "cmd", "uimode", "night", "yes")
         wait_contains("הדלקת נרות")
         shot("style-" + style.replace(" ", "-") + "-hebrew-dark")
+        if style.startswith("Mockup"):
+            adb("shell", "settings", "put", "global", "ci_names_he", "2")
+            adb("shell", "am", "force-stop", PACKAGE)
+            start_home()
+            wait_contains("מנחה קטנה:")
+            shot("exact-" + style.replace(" ", "-") + "-dark")
+            adb("shell", "cmd", "uimode", "night", "no")
+            wait_contains("מנחה קטנה:")
+            shot("exact-" + style.replace(" ", "-") + "-light")
+            adb("shell", "settings", "put", "global", "ci_names_he", "1")
+            adb("shell", "am", "force-stop", PACKAGE)
+            start_home()
+            wait_contains("הדלקת נרות")
         adb("shell", "cmd", "uimode", "night", "no")
         wait_contains("הדלקת נרות")
         key("KEYCODE_DPAD_UP")
@@ -302,7 +315,7 @@ def card_styles():
         adb("shell", "am", "force-stop", PACKAGE)
         start_home()
         wait_contains("CI Next zman")
-    print("Three persisted Zmanim card styles, Hebrew/English and light/dark, D-pad and Calendar passed")
+    print("Six persisted Zmanim card styles, Hebrew/English and light/dark, D-pad and Calendar passed")
 
 
 def wifi_on():

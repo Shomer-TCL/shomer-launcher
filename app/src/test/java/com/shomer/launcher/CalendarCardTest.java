@@ -250,7 +250,7 @@ public class CalendarCardTest {
         assertEquals(HomeScreen.MINIMAL, h.cardStyle);
         assertEquals(View.GONE, h.cardTile.getVisibility());
         View stop = h.card;
-        for (int style : new int[]{HomeScreen.BALANCED, HomeScreen.TIME_FIRST, HomeScreen.MINIMAL}) {
+        for (int style : new int[]{HomeScreen.MOCK_BALANCED, HomeScreen.MOCK_TIME, HomeScreen.MOCK_MINIMAL, HomeScreen.BALANCED, HomeScreen.TIME_FIRST, HomeScreen.MINIMAL}) {
             Fixture.hold(a, KeyEvent.KEYCODE_SOFT_RIGHT);
             SettingsScreen settings = (SettingsScreen) a.top();
             key(DOWN);
@@ -264,20 +264,24 @@ public class CalendarCardTest {
             assertSame(h, a.top());
             assertSame(stop, h.card);
             assertEquals(style, h.cardStyle);
-            assertEquals(style == HomeScreen.BALANCED ? View.VISIBLE : View.GONE, h.cardTile.getVisibility());
+            assertEquals(style == HomeScreen.BALANCED || style == HomeScreen.MOCK_BALANCED ? View.VISIBLE : View.GONE, h.cardTile.getVisibility());
             assertEquals("3:24:10 אחה״צ", h.cardAt.getText().toString());
-            assertEquals("מנחה קטנה: מג״א 72׳", title(h));
+            assertEquals("מנחה קטנה: מג״א 72׳", title(h).replace("\n", " "));
             assertEquals("אין 4 ש׳ 48 מ׳", h.cardIn.getText().toString());
             Fixture.shot(a, "card-style-" + style);
             for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
                 assertEntireLabel(label);
+            if (style >= HomeScreen.MOCK_BALANCED) {
+                int[] px = {62, 66, 58};
+                assertTrue("mockup card height: " + h.card.getHeight(), Math.abs(Look.px(px[style - HomeScreen.MOCK_BALANCED]) - h.card.getHeight()) <= Look.px(4));
+            }
             assertTrue("normal width card should be compact: " + h.card.getHeight(), h.card.getHeight() <= Look.px(80));
             assertTrue(h.card.getBottom() <= h.dock.getTop());
             key(UP);
             assertSame(stop, Fixture.focused(a));
             key(RIGHT);
             key(LEFT);
-            assertEquals("מנחה קטנה: מג״א 72׳", title(h));
+            assertEquals("מנחה קטנה: מג״א 72׳", title(h).replace("\n", " "));
             key(DOWN);
         }
         assertEquals(HomeScreen.MINIMAL, HomeScreen.cardStyle(new Prefs(a)));

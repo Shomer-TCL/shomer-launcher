@@ -37,12 +37,15 @@ final class HomeScreen extends Screen implements Model.Listener {
     static final String CARD_KEY = "homeCard"; // 0 zmanim, 1 off
     static final String CARD_STYLE_KEY = "zmanimCardStyle";
     static final int BALANCED = 0, TIME_FIRST = 1, MINIMAL = 2;
-    static final String[] CARD_STYLES = {"Balanced", "Time first", "Minimal"};
+    static final int MOCK_BALANCED = 3, MOCK_TIME = 4, MOCK_MINIMAL = 5;
+    static final String[] CARD_STYLES = {"Balanced", "Time first", "Minimal", "Mockup 1", "Mockup 2", "Mockup 3"};
+    private boolean mockStyle() { return cardStyle >= MOCK_BALANCED; }
+    private boolean minimalLook() { return cardStyle == MINIMAL || cardStyle == MOCK_MINIMAL; }
     int cardStyle = -1;
     View cardTile, cardDivider, cardDetailsRow;
     static int cardStyle(Prefs prefs) {
         int style = prefs.getInt(CARD_STYLE_KEY, MINIMAL);
-        return style >= BALANCED && style <= MINIMAL ? style : MINIMAL;
+        return style >= BALANCED && style <= MOCK_MINIMAL ? style : MINIMAL;
     }
     TextView time, ampm, alarm, date, hdEn, hdHe, cardTitle, cardSub, cardAt, cardIn, cardIcon, cardMsg;
     View card, alarmRow, cardRight;
@@ -179,6 +182,8 @@ final class HomeScreen extends Screen implements Model.Listener {
         Context c = app;
         LinearLayout k = (LinearLayout) card;
         k.removeAllViews();
+        if (mockStyle()) { configureMockCard(c, k); return; }
+        k.setMinimumHeight(0);
         float radius = style == MINIMAL ? 7 : 10;
         Look.stop(k, style == MINIMAL ? Look.round(Look.DOCK_BG, radius)
                 : Look.round(Look.DOCK_BG, radius, Look.LINE, 1), radius);
@@ -265,10 +270,118 @@ final class HomeScreen extends Screen implements Model.Listener {
         k.setPadding(Look.px(10), Look.px(4), Look.px(10), Look.px(4));
     }
 
-    private float timeSize() { return cardStyle == TIME_FIRST ? 16 : cardStyle == BALANCED ? 15 : 14; }
+    // The three illustrated concepts use their own opaque palette, spacing and
+    // typography. Preserve the already-shipped styles and preference IDs.
+    private int mockMuted() { return Look.light() ? 0xff536678 : 0xffabb8c8; }
+    private int mockAccent() { return Look.light() ? 0xff1b57b0 : 0xff74aaff; }
+    private int mockLine() { return Look.light() ? 0xffb7cde6 : 0xff35445a; }
+    private float titleSize() { return cardStyle == MOCK_MINIMAL ? 12.5f : 13; }
+    private int mockHeight() { return cardStyle == MOCK_BALANCED ? 62 : cardStyle == MOCK_TIME ? 66 : 58; }
+
+    private void configureMockCard(Context c, LinearLayout k) {
+        boolean minimal = cardStyle == MOCK_MINIMAL;
+        float radius = minimal ? 7 : 10;
+        Look.stop(k, null, radius);
+        android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, Look.round(Look.CARD, radius, mockAccent(), 2));
+        background.addState(new int[]{android.R.attr.state_selected}, Look.round(Look.CARD, radius, mockAccent(), 2));
+        background.addState(new int[]{}, minimal ? Look.round(Look.CARD, radius) :
+                Look.round(Look.CARD, radius, mockLine(), 1));
+        k.setBackground(background);
+        cardTitle = cardLabel(c, titleSize(), 600, Look.TX);
+        cardAt = cardLabel(c, timeSize(), 600, Look.TX);
+        cardAt.setTextDirection(View.TEXT_DIRECTION_LTR);
+        cardAt.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        cardIn = cardLabel(c, 11, 400, minimal ? mockAccent() : mockMuted());
+        cardSub = cardLabel(c, 11, 400, mockMuted());
+        cardSub.setGravity(Gravity.CENTER);
+        cardMsg = cardLabel(c, 12, 500, Look.TX);
+        cardMsg.setGravity(Gravity.CENTER);
+        cardMsg.setVisibility(View.GONE);
+        cardIcon = Look.icon(c, Icon.WB_TWILIGHT, 15, mockAccent());
+        FrameLayout tile = new FrameLayout(c);
+        tile.addView(cardIcon, new FrameLayout.LayoutParams(-1, -1));
+        cardTile = tile;
+        LinearLayout data = new LinearLayout(c);
+        data.setOrientation(LinearLayout.VERTICAL);
+        data.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        cardRight = data;
+        cardDivider = null;
+        if (cardStyle == MOCK_TIME) {
+            LinearLayout split = new LinearLayout(c);
+            split.setGravity(Gravity.CENTER_VERTICAL);
+            split.setMinimumHeight(Look.px(36));
+            LinearLayout times = new LinearLayout(c);
+            times.setOrientation(LinearLayout.VERTICAL);
+            cardAt.setMinHeight(Look.px(22));
+            times.addView(cardAt, new LinearLayout.LayoutParams(-1, -2));
+            cardIn.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            times.addView(cardIn, new LinearLayout.LayoutParams(-1, -2));
+            // The mockup puts the divider at x127, leaving 107 pixels to
+            // the time and 87 to the label, minus the small separator gutters.
+            split.addView(times, new LinearLayout.LayoutParams(0, -2, 107));
+            View divider = new View(c);
+            divider.setBackgroundColor(mockLine());
+            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(Look.px(1), Look.px(36));
+            line.leftMargin = Look.px(3); line.rightMargin = Look.px(5);
+            split.addView(divider, line);
+            cardDivider = divider;
+            split.addView(cardTitle, new LinearLayout.LayoutParams(0, -2, 92));
+            data.addView(split, new LinearLayout.LayoutParams(-1, -2));
+            cardDetailsRow = split;
+            tile.setVisibility(View.GONE);
+            k.addView(tile, new LinearLayout.LayoutParams(0, 0));
+        } else {
+            LinearLayout headline = new LinearLayout(c);
+            headline.setGravity(Gravity.CENTER_VERTICAL);
+            headline.setMinimumHeight(Look.px(16));
+            if (cardStyle == MOCK_BALANCED) {
+                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(Look.px(16), Look.px(16));
+                // The left glyph starts three pixels before the shared text inset.
+                iconParams.leftMargin = -Look.px(3);
+                headline.addView(tile, iconParams);
+                LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1);
+                name.leftMargin = Look.px(4);
+                name.rightMargin = Look.px(2);
+                headline.addView(cardTitle, name);
+            } else {
+                tile.setVisibility(View.GONE);
+                k.addView(tile, new LinearLayout.LayoutParams(0, 0));
+                cardTitle.setGravity(Gravity.CENTER);
+                headline.addView(cardTitle, new LinearLayout.LayoutParams(-1, -2));
+            }
+            data.addView(headline, new LinearLayout.LayoutParams(-1, -2));
+            if (minimal) {
+                View divider = new View(c);
+                divider.setBackgroundColor(mockLine());
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Look.px(1));
+                lp.topMargin = Look.px(2);
+                data.addView(divider, lp);
+                cardDivider = divider;
+            }
+            LinearLayout details = new LinearLayout(c);
+            details.setGravity(Gravity.CENTER_VERTICAL);
+            details.setMinimumHeight(Look.px(minimal ? 18 : 21));
+            details.addView(cardAt, new LinearLayout.LayoutParams(-2, -2));
+            cardIn.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams countdown = new LinearLayout.LayoutParams(0, -2, 1);
+            countdown.leftMargin = Look.px(5);
+            details.addView(cardIn, countdown);
+            data.addView(details, new LinearLayout.LayoutParams(-1, -2));
+            cardDetailsRow = details;
+        }
+        cardSub.setMinHeight(Look.px(13));
+        data.addView(cardSub, new LinearLayout.LayoutParams(-1, -2));
+        k.addView(data, new LinearLayout.LayoutParams(-1, -2));
+        k.addView(cardMsg, new LinearLayout.LayoutParams(-1, -2));
+        k.setPadding(Look.px(10), Look.px(4), Look.px(10), Look.px(4));
+    }
+
+    private float timeSize() { return cardStyle == MOCK_TIME ? 18 : cardStyle == MOCK_BALANCED ? 16 : cardStyle == TIME_FIRST ? 16 : cardStyle == BALANCED ? 15 : 14; }
 
     private void compactCard(boolean compact) {
-        int pad = Look.px(compact ? 2 : 4);
+        int pad = Look.px(compact ? 2 : mockStyle() && cardStyle != MOCK_MINIMAL ? 6 : 4);
+        if (mockStyle()) card.setMinimumHeight(compact || cardRight.getVisibility() != View.VISIBLE ? 0 : Look.px(mockHeight()));
         if (card.getPaddingTop() != pad) card.setPadding(Look.px(10), pad, Look.px(10), pad);
         LinearLayout.LayoutParams cardParams = (LinearLayout.LayoutParams) card.getLayoutParams();
         int margin = Look.px(compact ? 2 : 8);
@@ -278,13 +391,13 @@ final class HomeScreen extends Screen implements Model.Listener {
         }
         for (View row : new View[]{cardDetailsRow, cardSub}) {
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
-            int top = row == cardDetailsRow && cardStyle == TIME_FIRST ? 0 : Look.px(compact ? 1 : 2);
+            int top = mockStyle() ? Look.px(compact ? 0 : cardStyle == MOCK_TIME && row == cardSub ? 4 : 0) : row == cardDetailsRow && cardStyle == TIME_FIRST ? 0 : Look.px(compact ? 1 : 2);
             if (params.topMargin != top) { params.topMargin = top; row.setLayoutParams(params); }
         }
     }
 
     private void scaleCardText(float factor) {
-        setCardTextSize(cardTitle, 13, factor);
+        setCardTextSize(cardTitle, titleSize(), factor);
         setCardTextSize(cardAt, timeSize(), factor);
         setCardTextSize(cardIn, 11, factor);
         setCardTextSize(cardSub, 11, factor);
@@ -560,7 +673,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         for (TextView t : new TextView[]{cardTitle, cardSub, cardIn, cardMsg}) {
             t.setTextDirection(d.hebrew ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
         }
-        cardTitle.setGravity(cardStyle == MINIMAL ? Gravity.CENTER :
+        cardTitle.setGravity(minimalLook() ? Gravity.CENTER :
                 (d.hebrew ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         cardTitle.setVisibility(has ? View.VISIBLE : View.GONE);
         cardSub.setVisibility(has ? View.VISIBLE : View.GONE);
@@ -576,8 +689,20 @@ final class HomeScreen extends Screen implements Model.Listener {
         int i = shownIndex(d, now);
         CalendarZmanim.Zman z = d.list.get(i);
         cardIcon.setText(String.valueOf(NextCard.glyph(z.key)));
-        cardIcon.setTextColor(NextCard.color(z.key));
-        cardTitle.setText(z.label);
+        cardIcon.setTextColor(mockStyle() ? mockAccent() : NextCard.color(z.key));
+        if (cardStyle == MOCK_TIME && z.label.contains(": ")) {
+            // Deliberate first/second line hierarchy from concept 2.
+            int colon = z.label.indexOf(": ");
+            String label = z.label.substring(0, colon + 1) + "\n" + z.label.substring(colon + 2);
+            android.text.SpannableString split = new android.text.SpannableString(label);
+            cardTitle.setTypeface(Look.face(400));
+            split.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, colon + 1, 0);
+            split.setSpan(new android.text.style.RelativeSizeSpan(12f / 13f), colon + 2, label.length(), 0);
+            cardTitle.setText(split);
+        } else {
+            if (cardStyle == MOCK_TIME) cardTitle.setTypeface(Look.face(600));
+            cardTitle.setText(z.label);
+        }
         // City names are in English only: kept whole ("Brooklyn, NY (Boro Park)") inside the right-to-left line.
         String where = d.hebrew && !d.place.isEmpty() ? "\u2068" + d.place + "\u2069" : d.place;
         if (!d.date.equals(dayKey(now, 0))) where = (d.hebrew ? "מארגן · " : "Tomorrow · ") + where;
@@ -589,7 +714,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         if (suffix > 0 && suffix < clockText.length() - 1) {
             String tail = clockText.substring(suffix + 1);
             if (tail.equalsIgnoreCase("AM") || tail.equalsIgnoreCase("PM") || CalendarZmanim.hebrewLetters(tail)) {
-                at.setSpan(new android.text.style.RelativeSizeSpan(.72f), suffix + 1, at.length(), 0);
+                at.setSpan(new android.text.style.RelativeSizeSpan(mockStyle() ? (cardStyle == MOCK_TIME ? 9f : 10f) / timeSize() : .72f), suffix + 1, at.length(), 0);
             }
         }
         cardAt.setText(at);
