@@ -34,7 +34,8 @@ jobs:
           mkdir -p probe/classes
           javac -source 8 -target 8 -cp "$jar" -d probe/classes .github/scripts/Main.java
           "$b/d8" --lib "$jar" --min-api 30 --output probe probe/classes/com/example/recentsprobe/Main.class
-          "$b/aapt" package -f -M .github/scripts/recents-probe-manifest.xml -I "$jar" -F probe/unsigned.apk
+          cp .github/scripts/recents-probe-manifest.xml probe/AndroidManifest.xml
+          "$b/aapt" package -f -M probe/AndroidManifest.xml -I "$jar" -F probe/unsigned.apk
           (cd probe && zip -q unsigned.apk classes.dex)
           keytool -genkeypair -noprompt -keystore probe/key.jks -storepass fixture -keypass fixture -alias probe -keyalg RSA -dname CN=Probe
           "$b/apksigner" sign --ks probe/key.jks --ks-pass pass:fixture --key-pass pass:fixture --out recents-caller.apk probe/unsigned.apk
