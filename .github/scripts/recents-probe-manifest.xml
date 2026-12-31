@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.recentsprobe">
+<uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30"/>
+<queries><provider android:authorities="com.shomer.launcher.recents.v1"/></queries>
+<application android:label="Probe"><activity android:name=".Main" android:exported="true"/></application>
+</manifest>
