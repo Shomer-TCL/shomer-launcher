@@ -56,6 +56,8 @@
 
         <provider android:name=".HomeSettingsProvider" android:authorities="com.shomer.launcher.home.v2" android:exported="true" android:readPermission="com.shomer.launcher.permission.HOME_SETTINGS" android:writePermission="com.shomer.launcher.permission.HOME_SETTINGS" android:grantUriPermissions="false" />
 
+        <provider android:name=".RecentsPolicyProvider" android:authorities="com.shomer.launcher.recents.v1" android:exported="true" android:permission="android.permission.STATUS_BAR_SERVICE" android:grantUriPermissions="false" />
+
         <service
             android:name=".NotifListener"
             android:exported="true"

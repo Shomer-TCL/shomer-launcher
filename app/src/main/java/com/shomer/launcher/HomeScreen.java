@@ -894,6 +894,12 @@ final class HomeScreen extends Screen implements Model.Listener {
     }
 
     @Override
+    boolean softLeftHold() {
+        if (moving < 0) Launch.recents(app);
+        return true; // never open Alerts on release after a hold
+    }
+
+    @Override
     void softRight() {
         if (moving < 0) apps();
     }

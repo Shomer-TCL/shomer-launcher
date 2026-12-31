@@ -99,6 +99,25 @@ final class Launch {
         return openedOrUnavailable(a, startCompanion(a, i, AppRules.CONTACTS), "Shomer Contacts");
     }
 
+    /** The policy-aware TCL task switcher, shipped only in the matching SystemUI update. */
+    static boolean recents(Activity a) {
+        android.content.pm.PackageManager pm = a.getPackageManager();
+        try {
+            android.content.pm.PackageInfo system = pm.getPackageInfo("com.android.systemui", 0);
+            if (system.getLongVersionCode() >= 202202290L &&
+                    system.applicationInfo != null &&
+                    (system.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                    pm.checkSignatures(a.getPackageName(), system.packageName) == android.content.pm.PackageManager.SIGNATURE_MATCH) {
+                Intent i = new Intent("com.android.systemui.recents.TOGGLE_RECENTS")
+                        .setComponent(new android.content.ComponentName(system.packageName, "com.tcl.recents.RecentsListActivity"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (start(a, i)) return true;
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException ignored) {}
+        toast(a, "Update System UI for Recent Apps");
+        return false;
+    }
+
     static boolean homeSettings(Activity a) {
         try {
             if (a.getPackageManager().checkSignatures(a.getPackageName(), AppRules.SETTINGS) != android.content.pm.PackageManager.SIGNATURE_MATCH
