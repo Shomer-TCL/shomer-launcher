@@ -1126,7 +1126,7 @@ public class M3Test {
         assertSame(s.items.get(0), focus());
         assertArrayEquals(new String[]{"Close", "Change", ""}, a.softKeyLabels());
         int p0 = s.items.size();
-        assertEquals(7, p0); // 0.1.3: no Zmanim city (the card follows the Calendar)
+        assertEquals(8, p0); // three selectable card styles; no location setting
         for (int i = 1; i < p0; i++) {
             key(DOWN);
             assertSame(s.items.get(i), focus());
@@ -1233,7 +1233,8 @@ public class M3Test {
         assertEquals(1, a.prefs.getInt(HomeScreen.CARD_KEY, 0));
         key(RIGHT);
         assertEquals(0, a.prefs.getInt(HomeScreen.CARD_KEY, 0));
-        key(DOWN);
+        key(DOWN); // Zmanim style
+        key(DOWN); // Home apps
         key(DOWN); // App pages
         key(RIGHT);
         assertEquals(AppsScreen.BIG, a.prefs.getInt(AppsScreen.VIEW_KEY, 0));

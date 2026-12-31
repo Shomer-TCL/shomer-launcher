@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config;
 import java.time.LocalDate;
 import java.util.ArrayList;
 
-/** 0.1.3: the home zmanim card shows the Calendar app's zmanim, place and names; Home keeps only the card on/off. */
+/** 0.1.3: the home zmanim card shows the Calendar app's zmanim, place and names; Home controls visibility and presentation, not Calendar data. */
 @RunWith(RobolectricTestRunner.class)
 @Config(qualifiers = "w240dp-h320dp-mdpi")
 public class CalendarCardTest {
@@ -236,6 +236,54 @@ public class CalendarCardTest {
         for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
             assertEntireLabel(label);
         assertTrue("large text card bottom " + h.card.getBottom() + " must not cover dock top " + h.dock.getTop() + ", card height " + h.card.getHeight() + ", title font " + h.cardTitle.getTextSize(), h.card.getBottom() <= h.dock.getTop());
+    }
+
+    @Test
+    public void allThreeNewStylesAreKeypadSelectableAndKeepCompleteData() throws Exception {
+        HomeScreen h = startWithCalendar();
+        FakeCalendarZmanim.namesHe = 1;
+        FakeCalendarZmanim.place = "Brooklyn, NY (Boro Park)";
+        FakeCalendarZmanim.zmanim.set(1,
+                new String[]{"candles", "מנחה קטנה: מג״א 72׳", "16:12", "3:24:10 אחה״צ"});
+        a.getContentResolver().notifyChange(CalendarZmanim.BASE, null);
+        Fixture.idle();
+        assertEquals(HomeScreen.MINIMAL, h.cardStyle);
+        assertEquals(View.GONE, h.cardTile.getVisibility());
+        View stop = h.card;
+        for (int style : new int[]{HomeScreen.BALANCED, HomeScreen.TIME_FIRST, HomeScreen.MINIMAL}) {
+            Fixture.hold(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+            SettingsScreen settings = (SettingsScreen) a.top();
+            key(DOWN);
+            key(DOWN);
+            assertEquals("Zmanim style", settings.focused().label);
+            key(RIGHT);
+            assertEquals(style, a.prefs.getInt(HomeScreen.CARD_STYLE_KEY, -1));
+            assertEquals("Zmanim style, " + HomeScreen.CARD_STYLES[style],
+                    settings.view.findFocus().getContentDescription().toString());
+            key(KeyEvent.KEYCODE_BACK);
+            assertSame(h, a.top());
+            assertSame(stop, h.card);
+            assertEquals(style, h.cardStyle);
+            assertEquals(style == HomeScreen.BALANCED ? View.VISIBLE : View.GONE, h.cardTile.getVisibility());
+            assertEquals("3:24:10 אחה״צ", h.cardAt.getText().toString());
+            assertEquals("מנחה קטנה: מג״א 72׳", title(h));
+            assertEquals("אין 4 ש׳ 48 מ׳", h.cardIn.getText().toString());
+            Fixture.shot(a, "card-style-" + style);
+            for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
+                assertEntireLabel(label);
+            assertTrue("normal width card should be compact: " + h.card.getHeight(), h.card.getHeight() <= Look.px(80));
+            assertTrue(h.card.getBottom() <= h.dock.getTop());
+            key(UP);
+            assertSame(stop, Fixture.focused(a));
+            key(RIGHT);
+            key(LEFT);
+            assertEquals("מנחה קטנה: מג״א 72׳", title(h));
+            key(DOWN);
+        }
+        assertEquals(HomeScreen.MINIMAL, HomeScreen.cardStyle(new Prefs(a)));
+        a.prefs.putInt(HomeScreen.CARD_STYLE_KEY, 99);
+        h.paintCard(HomeScreen.now());
+        assertEquals(HomeScreen.MINIMAL, h.cardStyle);
     }
 
     @Test

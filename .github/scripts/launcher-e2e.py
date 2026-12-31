@@ -266,6 +266,45 @@ def card_in_the_zmanim_language():
     print("Home zmanim card follows the Calendar's zmanim language passed")
 
 
+def card_styles():
+    # Switch all three from the physical Home settings, never by writing preferences directly.
+    active(ENTRY)
+    for style in ("Balanced", "Time first", "Minimal"):
+        adb("shell", "input", "keyevent", "--longpress", "KEYCODE_SOFT_RIGHT")
+        wait_text("Home settings")
+        key("KEYCODE_DPAD_DOWN")
+        key("KEYCODE_DPAD_DOWN")
+        key("KEYCODE_DPAD_RIGHT")
+        wait_text("Zmanim style, " + style)
+        shot("settings-style-" + style.replace(" ", "-"))
+        key("KEYCODE_BACK")
+        wait_contains("CI Next zman")
+        shot("style-" + style.replace(" ", "-") + "-english")
+        adb("shell", "settings", "put", "global", "ci_names_he", "1")
+        adb("shell", "am", "force-stop", PACKAGE)
+        start_home()
+        wait_contains("הדלקת נרות")
+        shot("style-" + style.replace(" ", "-") + "-hebrew-light")
+        adb("shell", "cmd", "uimode", "night", "yes")
+        wait_contains("הדלקת נרות")
+        shot("style-" + style.replace(" ", "-") + "-hebrew-dark")
+        adb("shell", "cmd", "uimode", "night", "no")
+        wait_contains("הדלקת נרות")
+        key("KEYCODE_DPAD_UP")
+        key("KEYCODE_DPAD_RIGHT")
+        wait_contains("צאת 72 דקות")
+        key("KEYCODE_DPAD_LEFT")
+        wait_contains("הדלקת נרות")
+        key("KEYCODE_DPAD_CENTER")
+        active(CALENDAR + "/.ZmanimActivity")
+        key("KEYCODE_BACK")
+        adb("shell", "settings", "put", "global", "ci_names_he", "0")
+        adb("shell", "am", "force-stop", PACKAGE)
+        start_home()
+        wait_contains("CI Next zman")
+    print("Three persisted Zmanim card styles, Hebrew/English and light/dark, D-pad and Calendar passed")
+
+
 def wifi_on():
     return adb("shell", "settings", "get", "global", "wifi_on").strip()
 
@@ -643,7 +682,7 @@ def main():
     adb("shell", "input", "keyevent", "--longpress", "KEYCODE_SOFT_RIGHT")
     wait_text("Home settings")
     wait_text("Loop to Home")
-    for _ in range(6): key("KEYCODE_DPAD_DOWN")
+    for _ in range(7): key("KEYCODE_DPAD_DOWN")
     key("KEYCODE_DPAD_RIGHT")
     wait_text("Loop to Home, On")
     key("KEYCODE_BACK")
@@ -667,6 +706,7 @@ def main():
     adb("shell", "cmd", "uimode", "night", "no")
     card_from_calendar()
     card_in_the_zmanim_language()
+    card_styles()
     adb("shell", "wm", "size", "reset")
     adb("shell", "wm", "density", "reset")
     if part == "home-calendar":

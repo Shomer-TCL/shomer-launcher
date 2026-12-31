@@ -35,6 +35,15 @@ import java.util.TimeZone;
  */
 final class HomeScreen extends Screen implements Model.Listener {
     static final String CARD_KEY = "homeCard"; // 0 zmanim, 1 off
+    static final String CARD_STYLE_KEY = "zmanimCardStyle";
+    static final int BALANCED = 0, TIME_FIRST = 1, MINIMAL = 2;
+    static final String[] CARD_STYLES = {"Balanced", "Time first", "Minimal"};
+    int cardStyle = -1;
+    View cardTile, cardDivider, cardDetailsRow;
+    static int cardStyle(Prefs prefs) {
+        int style = prefs.getInt(CARD_STYLE_KEY, MINIMAL);
+        return style >= BALANCED && style <= MINIMAL ? style : MINIMAL;
+    }
     TextView time, ampm, alarm, date, hdEn, hdHe, cardTitle, cardSub, cardAt, cardIn, cardIcon, cardMsg;
     View card, alarmRow, cardRight;
     LinearLayout dock;
@@ -62,7 +71,7 @@ final class HomeScreen extends Screen implements Model.Listener {
                 // remaining space, including long Hebrew names and larger text settings.
                 // Re-fit on content/space changes, not on every clock refresh.
                 String key = getMeasuredWidth() + ":" + getMeasuredHeight() + ":" +
-                        availableForCard() + ":" + Look.text + ":" + cardTitle.getText() + ":" +
+                        availableForCard() + ":" + cardStyle + ":" + Look.text + ":" + cardTitle.getText() + ":" +
                         cardSub.getText() + ":" + cardAt.getText() + ":" + cardIn.getText() + ":" + cardMsg.getText();
                 if (key.equals(layoutKey)) return;
                 layoutKey = key;
@@ -136,54 +145,10 @@ final class HomeScreen extends Screen implements Model.Listener {
         hd.addView(hdHe);
         col.addView(hd);
 
-        // Give the actual information its own lines instead of truncating two competing columns.
         LinearLayout k = new LinearLayout(c);
         k.setOrientation(LinearLayout.VERTICAL);
-        k.setPadding(Look.px(10), Look.px(6), Look.px(10), Look.px(6));
-        Look.stop(k, Look.round(Look.DOCK_BG, 14, Look.LINE, 1), 14);
-        LinearLayout headline = new LinearLayout(c);
-        headline.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout ic = new FrameLayout(c);
-        ic.setTag(Look.KEEP);
-        ic.setBackground(Look.round(Look.light() ? Look.CARD2 : 0x24FFB040, 7));
-        cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 15, Look.FIRE);
-        ic.addView(cardIcon, new FrameLayout.LayoutParams(-1, -1));
-        headline.addView(ic, new LinearLayout.LayoutParams(Look.px(22), Look.px(22)));
-        cardTitle = cardLabel(c, 14, 600, Look.TX);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
-        titleParams.setMarginStart(Look.px(7));
-        headline.addView(cardTitle, titleParams);
-        // When there are no zmanim to show, retain the single message and icon.
-        cardMsg = cardLabel(c, 12, 500, Look.TX);
-        cardMsg.setVisibility(View.GONE);
-        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(0, -2, 1);
-        messageParams.setMarginStart(Look.px(7));
-        headline.addView(cardMsg, messageParams);
-        k.addView(headline, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout details = new LinearLayout(c);
-        details.setOrientation(LinearLayout.HORIZONTAL);
-        details.setGravity(Gravity.CENTER_VERTICAL);
-        cardIn = cardLabel(c, 12, 400, Look.DIM);
-        cardAt = cardLabel(c, 15, 600, Look.TX);
-        // Keep the provider's complete clock text, including seconds and AM/PM or Hebrew suffix.
-        cardAt.setTextDirection(View.TEXT_DIRECTION_LTR);
-        cardAt.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        details.addView(cardIn, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams atParams = new LinearLayout.LayoutParams(0, -2, 1);
-        atParams.setMarginStart(Look.px(5));
-        details.addView(cardAt, atParams);
-        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(-1, -2);
-        detailsParams.topMargin = Look.px(3);
-        k.addView(details, detailsParams);
-        cardRight = details;
-
-        cardSub = cardLabel(c, 12, 400, Look.DIM);
-        LinearLayout.LayoutParams locationParams = new LinearLayout.LayoutParams(-1, -2);
-        locationParams.topMargin = Look.px(3);
-        k.addView(cardSub, locationParams);
-        Look.track(k);
         card = k;
+        configureCard(cardStyle(app.prefs));
         card.setOnClickListener(v -> { if (dockMove == null) openCard(); });
         card.setOnFocusChangeListener((v, f) -> {
             if (!f && browse >= 0) { browse = -1; paintCard(now()); }
@@ -208,8 +173,102 @@ final class HomeScreen extends Screen implements Model.Listener {
         return root;
     }
 
+    /** Rebuild only the card's contents when the style changes; keep the actual focus stop. */
+    private void configureCard(int style) {
+        cardStyle = style;
+        Context c = app;
+        LinearLayout k = (LinearLayout) card;
+        k.removeAllViews();
+        float radius = style == MINIMAL ? 7 : 10;
+        Look.stop(k, style == MINIMAL ? Look.round(Look.DOCK_BG, radius)
+                : Look.round(Look.DOCK_BG, radius, Look.LINE, 1), radius);
+        cardTitle = cardLabel(c, 13, 600, Look.TX);
+        cardAt = cardLabel(c, timeSize(), 600, Look.TX);
+        cardAt.setTextDirection(View.TEXT_DIRECTION_LTR);
+        cardAt.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        cardIn = cardLabel(c, 11, 400, style == MINIMAL ? Look.HEBREW : Look.DIM);
+        cardSub = cardLabel(c, 11, 400, Look.DIM);
+        cardSub.setGravity(Gravity.CENTER);
+        cardMsg = cardLabel(c, 12, 500, Look.TX);
+        cardMsg.setGravity(Gravity.CENTER);
+        cardMsg.setVisibility(View.GONE);
+        cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 14, Look.FIRE);
+        FrameLayout tile = new FrameLayout(c);
+        tile.setTag(Look.KEEP);
+        tile.addView(cardIcon, new FrameLayout.LayoutParams(-1, -1));
+        cardTile = tile;
+        // The data container disappears in its entirety when Calendar has no data.
+        LinearLayout data = new LinearLayout(c);
+        data.setOrientation(LinearLayout.VERTICAL);
+        data.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        cardRight = data;
+        cardDivider = null;
+        if (style == TIME_FIRST) {
+            LinearLayout split = new LinearLayout(c);
+            split.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout times = new LinearLayout(c);
+            times.setOrientation(LinearLayout.VERTICAL);
+            times.addView(cardAt, new LinearLayout.LayoutParams(-1, -2));
+            cardIn.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            times.addView(cardIn, new LinearLayout.LayoutParams(-1, -2));
+            split.addView(times, new LinearLayout.LayoutParams(0, -2, 1));
+            View divider = new View(c);
+            divider.setBackgroundColor(Look.LINE);
+            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(Look.px(1), Look.px(30));
+            line.leftMargin = line.rightMargin = Look.px(5);
+            split.addView(divider, line);
+            cardDivider = divider;
+            split.addView(cardTitle, new LinearLayout.LayoutParams(0, -2, 1));
+            data.addView(split, new LinearLayout.LayoutParams(-1, -2));
+            cardDetailsRow = split;
+            // Keep the icon object available to the data painter, but never display it here.
+            tile.setVisibility(View.GONE);
+            k.addView(tile, new LinearLayout.LayoutParams(0, 0));
+        } else {
+            LinearLayout headline = new LinearLayout(c);
+            headline.setGravity(Gravity.CENTER_VERTICAL);
+            if (style == BALANCED) {
+                headline.addView(tile, new LinearLayout.LayoutParams(Look.px(16), Look.px(16)));
+                LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1);
+                name.leftMargin = Look.px(4);
+                headline.addView(cardTitle, name);
+            } else {
+                tile.setVisibility(View.GONE);
+                k.addView(tile, new LinearLayout.LayoutParams(0, 0));
+                cardTitle.setGravity(Gravity.CENTER);
+                headline.addView(cardTitle, new LinearLayout.LayoutParams(-1, -2));
+            }
+            data.addView(headline, new LinearLayout.LayoutParams(-1, -2));
+            if (style == MINIMAL) {
+                View divider = new View(c);
+                divider.setBackgroundColor(Look.LINE);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Look.px(1));
+                lp.topMargin = Look.px(2);
+                data.addView(divider, lp);
+                cardDivider = divider;
+            }
+            LinearLayout details = new LinearLayout(c);
+            details.setGravity(Gravity.CENTER_VERTICAL);
+            // Time gets its natural full width instead of being squeezed by a half-width column.
+            details.addView(cardAt, new LinearLayout.LayoutParams(-2, -2));
+            cardIn.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams countdown = new LinearLayout.LayoutParams(0, -2, 1);
+            countdown.leftMargin = Look.px(5);
+            details.addView(cardIn, countdown);
+            data.addView(details, new LinearLayout.LayoutParams(-1, -2));
+            cardDetailsRow = details;
+        }
+        data.addView(cardSub, new LinearLayout.LayoutParams(-1, -2));
+        k.addView(data, new LinearLayout.LayoutParams(-1, -2));
+        k.addView(cardMsg, new LinearLayout.LayoutParams(-1, -2));
+        Look.track(k);
+        k.setPadding(Look.px(10), Look.px(4), Look.px(10), Look.px(4));
+    }
+
+    private float timeSize() { return cardStyle == TIME_FIRST ? 16 : cardStyle == BALANCED ? 15 : 14; }
+
     private void compactCard(boolean compact) {
-        int pad = Look.px(compact ? 2 : 6);
+        int pad = Look.px(compact ? 2 : 4);
         if (card.getPaddingTop() != pad) card.setPadding(Look.px(10), pad, Look.px(10), pad);
         LinearLayout.LayoutParams cardParams = (LinearLayout.LayoutParams) card.getLayoutParams();
         int margin = Look.px(compact ? 2 : 8);
@@ -217,26 +276,18 @@ final class HomeScreen extends Screen implements Model.Listener {
             cardParams.topMargin = margin;
             card.setLayoutParams(cardParams);
         }
-        View tile = (View) cardIcon.getParent();
-        LinearLayout.LayoutParams iconParams = (LinearLayout.LayoutParams) tile.getLayoutParams();
-        int iconSize = Look.px(compact ? 12 : 22);
-        if (iconParams.width != iconSize) {
-            iconParams.width = iconParams.height = iconSize;
-            tile.setLayoutParams(iconParams);
-        }
-        cardIcon.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(compact ? 10 : 15));
-        for (View row : new View[]{cardRight, cardSub}) {
+        for (View row : new View[]{cardDetailsRow, cardSub}) {
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
-            int top = Look.px(compact ? 1 : 3);
+            int top = row == cardDetailsRow && cardStyle == TIME_FIRST ? 0 : Look.px(compact ? 1 : 2);
             if (params.topMargin != top) { params.topMargin = top; row.setLayoutParams(params); }
         }
     }
 
     private void scaleCardText(float factor) {
-        setCardTextSize(cardTitle, 14, factor);
-        setCardTextSize(cardAt, 15, factor);
-        setCardTextSize(cardIn, 12, factor);
-        setCardTextSize(cardSub, 12, factor);
+        setCardTextSize(cardTitle, 13, factor);
+        setCardTextSize(cardAt, timeSize(), factor);
+        setCardTextSize(cardIn, 11, factor);
+        setCardTextSize(cardSub, 11, factor);
         setCardTextSize(cardMsg, 12, factor);
     }
 
@@ -499,6 +550,8 @@ final class HomeScreen extends Screen implements Model.Listener {
             if (hadFocus && app.top() == this) { app.invalidateOk(this); Screen.focus(first()); }
             return;
         }
+        int style = cardStyle(app.prefs);
+        if (style != cardStyle) configureCard(style);
         CalendarZmanim d = zmanim(now);
         String msg = d.message();
         boolean has = msg == null;
@@ -507,6 +560,8 @@ final class HomeScreen extends Screen implements Model.Listener {
         for (TextView t : new TextView[]{cardTitle, cardSub, cardIn, cardMsg}) {
             t.setTextDirection(d.hebrew ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
         }
+        cardTitle.setGravity(cardStyle == MINIMAL ? Gravity.CENTER :
+                (d.hebrew ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         cardTitle.setVisibility(has ? View.VISIBLE : View.GONE);
         cardSub.setVisibility(has ? View.VISIBLE : View.GONE);
         cardRight.setVisibility(has ? View.VISIBLE : View.GONE);
@@ -527,7 +582,16 @@ final class HomeScreen extends Screen implements Model.Listener {
         String where = d.hebrew && !d.place.isEmpty() ? "\u2068" + d.place + "\u2069" : d.place;
         if (!d.date.equals(dayKey(now, 0))) where = (d.hebrew ? "מארגן · " : "Tomorrow · ") + where;
         cardSub.setText(where);
-        cardAt.setText(z.text);
+        // Keep the exact provider text, but make its AM/PM suffix subordinate and compact.
+        android.text.SpannableString at = new android.text.SpannableString(z.text);
+        int suffix = z.text.lastIndexOf(' ');
+        if (suffix > 0 && suffix < z.text.length() - 1) {
+            String tail = z.text.substring(suffix + 1);
+            if (tail.equalsIgnoreCase("AM") || tail.equalsIgnoreCase("PM") || CalendarZmanim.hebrewLetters(tail)) {
+                at.setSpan(new android.text.style.RelativeSizeSpan(.72f), suffix + 1, at.length(), 0);
+            }
+        }
+        cardAt.setText(at);
         cardIn.setText(z.at > now ? NextCard.until(now, z.at, d.hebrew) : d.hebrew ? "פריער" : "earlier");
         card.setContentDescription(z.label + ", " + z.text + ", " + cardIn.getText() + ", " + cardSub.getText());
     }

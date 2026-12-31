@@ -55,6 +55,7 @@ final class SettingsScreen extends Screen {
         all.clear();
         all.add(new Item(0, "Home", Icon.SCHEDULE, "Clock style", new String[]{"Thin", "Bold"}, null));
         all.add(new Item(0, "Home", Icon.WB_TWILIGHT, "Home card", new String[]{"Next zman", "Off"}, null));
+        all.add(new Item(0, "Home", Icon.WB_TWILIGHT, "Zmanim style", HomeScreen.CARD_STYLES, null));
         all.add(new Item(0, "Home", Icon.PUSH_PIN, "Home apps", null, () -> app.open(new ListScreen.Dock())));
         all.add(new Item(0, "Apps", Icon.APPS, "App pages", VIEWS, null));
         all.add(new Item(0, "Apps", Icon.VISIBILITY_OFF, "Hidden apps", null, () -> app.open(new ListScreen.Hidden())));
@@ -88,6 +89,7 @@ final class SettingsScreen extends Screen {
         Prefs p = app.prefs;
         switch (it.label) {
             case "Clock style": return p.getBool(CLOCK_BOLD, false) ? 1 : 0;
+            case "Zmanim style": return HomeScreen.cardStyle(p);
             case "Home card": return p.getInt(HomeScreen.CARD_KEY, 0) == 0 ? 0 : 1;
             case "Loop to Home": return p.getBool(AppsScreen.LOOP_KEY, false) ? 1 : 0;
             case "App pages": return Math.max(0, Math.min(2, p.getInt(AppsScreen.VIEW_KEY, AppsScreen.GRID)));
@@ -116,6 +118,7 @@ final class SettingsScreen extends Screen {
         Prefs p = app.prefs;
         switch (it.label) {
             case "Clock style": p.putBool(CLOCK_BOLD, v == 1); app.model.notifyChanged(); break;
+            case "Zmanim style": p.putInt(HomeScreen.CARD_STYLE_KEY, v); break;
             case "Home card": p.putInt(HomeScreen.CARD_KEY, v); app.model.notifyChanged(); break;
             case "Loop to Home": p.putBool(AppsScreen.LOOP_KEY, v == 1); break;
             case "App pages": p.putInt(AppsScreen.VIEW_KEY, v); break;
@@ -176,7 +179,7 @@ final class SettingsScreen extends Screen {
                 gp.setMargins(Look.px(8), 0, Look.px(8), Look.px(6));
                 body.addView(grp, gp);
             }
-            grp.addView(row(c, it), new LinearLayout.LayoutParams(-1, Look.px(25.5f)));
+            grp.addView(row(c, it), new LinearLayout.LayoutParams(-1, Look.px(page == 0 ? 23.5f : 25.5f)));
         }
         building = false;
         paint();
