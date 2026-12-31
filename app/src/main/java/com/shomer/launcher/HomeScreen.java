@@ -104,44 +104,52 @@ final class HomeScreen extends Screen implements Model.Listener {
         hd.addView(hdHe);
         col.addView(hd);
 
+        // Give the actual information its own lines instead of truncating two competing columns.
         LinearLayout k = new LinearLayout(c);
-        k.setGravity(Gravity.CENTER_VERTICAL);
-        k.setPadding(Look.px(10), Look.px(8), Look.px(10), Look.px(8));
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(Look.px(10), Look.px(6), Look.px(10), Look.px(6));
         Look.stop(k, Look.round(Look.DOCK_BG, 14, Look.LINE, 1), 14);
+        LinearLayout headline = new LinearLayout(c);
+        headline.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout ic = new FrameLayout(c);
         ic.setTag(Look.KEEP);
-        ic.setBackground(Look.round(Look.light() ? Look.CARD2 : 0x24FFB040, 9));
-        cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 18, Look.FIRE);
+        ic.setBackground(Look.round(Look.light() ? Look.CARD2 : 0x24FFB040, 7));
+        cardIcon = Look.icon(c, Icon.LOCAL_FIRE_DEPARTMENT, 15, Look.FIRE);
         ic.addView(cardIcon, new FrameLayout.LayoutParams(-1, -1));
-        k.addView(ic, new LinearLayout.LayoutParams(Look.px(30), Look.px(30)));
-        LinearLayout mid = new LinearLayout(c);
-        mid.setOrientation(LinearLayout.VERTICAL);
-        cardTitle = Look.text(c, "", 13, 600, Look.TX);
-        cardSub = Look.text(c, "", 11, 400, Look.DIM);
-        cardSub.setPadding(0, Look.px(1), 0, 0);
-        mid.addView(cardTitle);
-        mid.addView(cardSub);
-        // When there are no zmanim to show: one message instead (no Calendar, no place set there, ...).
-        cardMsg = Look.text(c, "", 12, 500, Look.TX);
-        cardMsg.setSingleLine(false);
-        cardMsg.setMaxLines(2);
+        headline.addView(ic, new LinearLayout.LayoutParams(Look.px(22), Look.px(22)));
+        cardTitle = cardLabel(c, 14, 600, Look.TX);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
+        titleParams.setMarginStart(Look.px(7));
+        headline.addView(cardTitle, titleParams);
+        // When there are no zmanim to show, retain the single message and icon.
+        cardMsg = cardLabel(c, 12, 500, Look.TX);
         cardMsg.setVisibility(View.GONE);
-        mid.addView(cardMsg);
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -2, 1);
-        mp.setMarginStart(Look.px(9));
-        k.addView(mid, mp);
-        LinearLayout right = new LinearLayout(c);
-        right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.END);
-        cardAt = Look.text(c, "", 13, 600, Look.TX);
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(0, -2, 1);
+        messageParams.setMarginStart(Look.px(7));
+        headline.addView(cardMsg, messageParams);
+        k.addView(headline, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout details = new LinearLayout(c);
+        details.setOrientation(LinearLayout.HORIZONTAL);
+        details.setGravity(Gravity.CENTER_VERTICAL);
+        cardIn = cardLabel(c, 12, 400, Look.DIM);
+        cardAt = cardLabel(c, 15, 600, Look.TX);
+        // Keep the provider's complete clock text, including seconds and AM/PM or Hebrew suffix.
         cardAt.setTextDirection(View.TEXT_DIRECTION_LTR);
-        cardIn = Look.text(c, "", 11, 400, Look.DIM);
-        right.addView(cardAt);
-        right.addView(cardIn);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-2, -2);
-        rp.setMarginStart(Look.px(9));
-        k.addView(right, rp);
-        cardRight = right;
+        cardAt.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        details.addView(cardIn, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams atParams = new LinearLayout.LayoutParams(0, -2, 1);
+        atParams.setMarginStart(Look.px(5));
+        details.addView(cardAt, atParams);
+        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(-1, -2);
+        detailsParams.topMargin = Look.px(3);
+        k.addView(details, detailsParams);
+        cardRight = details;
+
+        cardSub = cardLabel(c, 12, 400, Look.DIM);
+        LinearLayout.LayoutParams locationParams = new LinearLayout.LayoutParams(-1, -2);
+        locationParams.topMargin = Look.px(3);
+        k.addView(cardSub, locationParams);
         Look.track(k);
         card = k;
         card.setOnClickListener(v -> { if (dockMove == null) openCard(); });
@@ -166,6 +174,16 @@ final class HomeScreen extends Screen implements Model.Listener {
         observe();
         tick();
         return root;
+    }
+
+    /** Calendar labels must wrap; Look.text normally forces one line and ellipsizes. */
+    private static TextView cardLabel(Context c, float size, int weight, int color) {
+        TextView t = Look.text(c, "", size, weight, color);
+        t.setSingleLine(false);
+        t.setEllipsize(null);
+        t.setHorizontallyScrolling(false);
+        t.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        return t;
     }
 
     /** The window background behind Home: the mockup's radial glow. */
@@ -438,7 +456,7 @@ final class HomeScreen extends Screen implements Model.Listener {
         // City names are in English only: kept whole ("Brooklyn, NY (Boro Park)") inside the right-to-left line.
         String where = d.hebrew && !d.place.isEmpty() ? "\u2068" + d.place + "\u2069" : d.place;
         if (!d.date.equals(dayKey(now, 0))) where = (d.hebrew ? "מארגן · " : "Tomorrow · ") + where;
-        cardSub.setText(browse >= 0 ? (i + 1) + "/" + d.list.size() + " · " + where : where);
+        cardSub.setText(where);
         cardAt.setText(z.text);
         cardIn.setText(z.at > now ? NextCard.until(now, z.at, d.hebrew) : d.hebrew ? "פריער" : "earlier");
         card.setContentDescription(z.label + ", " + z.text + ", " + cardIn.getText() + ", " + cardSub.getText());

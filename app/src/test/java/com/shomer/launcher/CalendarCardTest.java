@@ -89,7 +89,8 @@ public class CalendarCardTest {
         assertSame(h.card, Fixture.focused(a));
         key(RIGHT);
         assertEquals("Sunset (Shkiah)", title(h));
-        assertEquals("3/4 · Brooklyn (Boro Park)", h.cardSub.getText().toString());
+        assertEquals("Brooklyn (Boro Park)", h.cardSub.getText().toString());
+        assertFalse(h.card.getContentDescription().toString().contains("3/4"));
         key(RIGHT);
         assertEquals("Nightfall 72 min", title(h));
         key(RIGHT); // the last: stays, and does not leave Home
@@ -160,7 +161,7 @@ public class CalendarCardTest {
         assertEquals("\u2068Brooklyn (Boro Park)\u2069", h.cardSub.getText().toString());
         assertEquals(View.LAYOUT_DIRECTION_RTL, h.card.getLayoutDirection());
         Fixture.shot(a, "card-hebrew");
-        assertTrue("time at the left end", h.cardRight.getRight() <= ((View) h.cardTitle.getParent()).getLeft());
+        assertTrue("time at the left end", h.cardAt.getRight() <= h.cardIn.getLeft());
         assertTrue("time not cut", h.cardIn.getLayout().getEllipsisCount(0) == 0);
         key(UP);
         for (int i = 0; i < 3; i++) key(LEFT);
@@ -171,6 +172,50 @@ public class CalendarCardTest {
         Fixture.idle();
         assertEquals(View.LAYOUT_DIRECTION_LTR, h.card.getLayoutDirection());
         assertEquals("earlier", h.cardIn.getText().toString());
+    }
+
+    private void assertEntireLabel(android.widget.TextView label) {
+        android.text.Layout layout = label.getLayout();
+        assertNotNull(layout);
+        assertTrue(label.getText().toString(), layout.getLineCount() > 0);
+        for (int line = 0; line < layout.getLineCount(); line++) {
+            assertEquals(label.getText().toString(), 0, layout.getEllipsisCount(line));
+            assertTrue(label.getText().toString(), layout.getLineWidth(line) <= label.getWidth() + 1);
+        }
+        assertEquals(label.getText().toString(), label.length(),
+                layout.getLineEnd(layout.getLineCount() - 1));
+        assertTrue(label.getText().toString(), layout.getHeight() <= label.getHeight());
+    }
+
+    @Test
+    public void longCalendarLabelsAndThirteenEntriesHaveNoCountOrClipping() throws Exception {
+        HomeScreen h = startWithCalendar();
+        FakeCalendarZmanim.place = "Brooklyn, New York (Boro Park)";
+        FakeCalendarZmanim.namesHe = 1;
+        FakeCalendarZmanim.zmanim.clear();
+        for (int i = 0; i < 13; i++) {
+            FakeCalendarZmanim.zmanim.add(new String[]{"z" + i, "סוף זמן קריאת שמע למגן אברהם " + (i + 1),
+                    String.format(java.util.Locale.US, "12:%02d", i)});
+        }
+        a.getContentResolver().notifyChange(CalendarZmanim.BASE, null);
+        Fixture.idle();
+        key(UP);
+        for (int i = 0; i < 13; i++) {
+            assertEquals("סוף זמן קריאת שמע למגן אברהם " + (i + 1), title(h));
+            assertEquals("\u2068Brooklyn, New York (Boro Park)\u2069", h.cardSub.getText().toString());
+            assertFalse(h.card.getContentDescription().toString().contains("/13"));
+            Fixture.shot(a, "card-long-" + i);
+            for (android.widget.TextView label : new android.widget.TextView[]{h.cardTitle, h.cardAt, h.cardIn, h.cardSub})
+                assertEntireLabel(label);
+            assertTrue("card must not cover the dock", h.card.getBottom() <= h.dock.getTop());
+            key(RIGHT);
+        }
+        for (int i = 12; i >= 0; i--) {
+            assertEquals("סוף זמן קריאת שמע למגן אברהם " + (i + 1), title(h));
+            key(LEFT);
+        }
+        key(DOWN);
+        assertSame(h.dockItems.get(0), Fixture.focused(a));
     }
 
     @Test

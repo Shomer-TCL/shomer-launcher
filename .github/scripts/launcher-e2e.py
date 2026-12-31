@@ -217,7 +217,8 @@ def card_from_calendar():
     eventually("card focus", tree, lambda n: (focused_label(n) or "").startswith("CI Next zman"))
     key("KEYCODE_DPAD_RIGHT")  # the Calendar's next zman after it
     wait_contains("CI Late zman")
-    wait_contains("3/3 · CI Test City")
+    nodes = wait_contains("CI Test City")
+    assert not contains(nodes, "3/3"), "numeric carousel counter leaked into card"
     key("KEYCODE_DPAD_LEFT")
     eventually("card back on the next zman", tree, lambda n: (focused_label(n) or "").startswith("CI Next zman"))
     key("KEYCODE_DPAD_CENTER")  # OK: the Calendar's zmanim screen, on the card's day
