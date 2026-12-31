@@ -583,10 +583,11 @@ final class HomeScreen extends Screen implements Model.Listener {
         if (!d.date.equals(dayKey(now, 0))) where = (d.hebrew ? "מארגן · " : "Tomorrow · ") + where;
         cardSub.setText(where);
         // Keep the exact provider text, but make its AM/PM suffix subordinate and compact.
-        android.text.SpannableString at = new android.text.SpannableString(z.text);
-        int suffix = z.text.lastIndexOf(' ');
-        if (suffix > 0 && suffix < z.text.length() - 1) {
-            String tail = z.text.substring(suffix + 1);
+        String clockText = z.text == null ? "" : z.text;
+        android.text.SpannableString at = new android.text.SpannableString(clockText);
+        int suffix = clockText.lastIndexOf(' ');
+        if (suffix > 0 && suffix < clockText.length() - 1) {
+            String tail = clockText.substring(suffix + 1);
             if (tail.equalsIgnoreCase("AM") || tail.equalsIgnoreCase("PM") || CalendarZmanim.hebrewLetters(tail)) {
                 at.setSpan(new android.text.style.RelativeSizeSpan(.72f), suffix + 1, at.length(), 0);
             }

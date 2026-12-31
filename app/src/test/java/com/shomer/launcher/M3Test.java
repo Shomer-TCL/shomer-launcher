@@ -1356,7 +1356,7 @@ public class M3Test {
     @Test
     public void settings_homeApps_moveRemoveAndAddBack() {
         openSettings();
-        for (int i = 0; i < 2; i++) key(DOWN); // Home apps
+        for (int i = 0; i < 3; i++) key(DOWN); // Home apps
         key(OK);
         assertTrue(a.top() instanceof ListScreen.Dock);
         ListScreen.Dock d = (ListScreen.Dock) a.top();
@@ -1416,7 +1416,7 @@ public class M3Test {
         assertTrue(a.model.arrange.hide(calc.key));
         a.model.save();
         openSettings();
-        for (int i = 0; i < 4; i++) key(DOWN); // Hidden apps
+        for (int i = 0; i < 5; i++) key(DOWN); // Hidden apps
         assertEquals("1 hidden", ((android.widget.TextView) ((android.view.ViewGroup) focus()).getChildAt(3)).getText().toString());
         key(OK);
         ListScreen.Hidden h = (ListScreen.Hidden) a.top();

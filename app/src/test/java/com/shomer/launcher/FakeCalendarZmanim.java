@@ -77,7 +77,7 @@ public final class FakeCalendarZmanim extends ContentProvider {
                 cal.set(Integer.parseInt(ymd[0]), Integer.parseInt(ymd[1]) - 1, Integer.parseInt(ymd[2]),
                         Integer.parseInt(hm[0]), Integer.parseInt(hm[1]));
                 SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
-                c.addRow(new Object[]{z[0], z[1], cal.getTimeInMillis(), f.format(cal.getTime()), 0, 0, seg.get(1), place});
+                c.addRow(new Object[]{z[0], z[1], cal.getTimeInMillis(), z.length > 3 ? z[3] : f.format(cal.getTime()), 0, 0, seg.get(1), place});
             }
             return c;
         }
